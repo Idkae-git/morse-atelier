@@ -1,0 +1,274 @@
+const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
+const $ = (selector) => document.querySelector(selector);
+const state = {
+  stationId: null, sessionId: null, sequence: 0, callsign: "", joined: false,
+  channelId: null, channels: [], stations: [], busy: true, transmitter: null,
+  activeInput: null, currentTransmission: null, audioContext: null,
+  localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null
+};
+const settings = {
+  wpm: Number(localStorage.getItem("morse-live-wpm")) || 12,
+  tone: Number(localStorage.getItem("morse-live-tone")) || 600,
+  volume: Number(localStorage.getItem("morse-live-volume")) || 35,
+  jitter: Number(localStorage.getItem("morse-live-jitter")) || 90,
+  sound: localStorage.getItem("morse-live-sound") !== "false"
+};
+
+function showError(message) {
+  $("#alert").textContent = message;
+  $("#alert").classList.remove("hidden");
+  clearTimeout(showError.timer);
+  showError.timer = setTimeout(() => $("#alert").classList.add("hidden"), 6000);
+}
+function setConnection(online, label) {
+  $("#connection-light").classList.toggle("online", online);
+  $("#connection-status").textContent = label;
+  updateKeyAvailability();
+}
+function updateKeyAvailability() {
+  const ownTransmission = state.transmitter?.id === state.stationId;
+  const available = socket.connected && state.joined && state.channelId && (!state.busy || ownTransmission);
+  $("#key").disabled = !available;
+  $("#busy-label").textContent = !state.channelId ? "Hors canal" : state.busy && !ownTransmission ? `Occupé par ${state.transmitter?.callsign || "une station"}` : "Canal libre";
+}
+function text(element, value) { element.textContent = value; }
+
+function ensureAudio() {
+  if (!state.audioContext) state.audioContext = new AudioContext();
+  if (state.audioContext.state === "suspended") {
+    $("#audio-unlock").classList.remove("hidden");
+    state.audioContext.resume()
+      .then(() => $("#audio-unlock").classList.toggle("hidden", state.audioContext.state === "running"))
+      .catch(() => $("#audio-unlock").classList.remove("hidden"));
+  }
+  if (state.audioContext.state === "running") $("#audio-unlock").classList.add("hidden");
+  return state.audioContext;
+}
+function createVoice(startAt) {
+  if (!settings.sound) return null;
+  const context = ensureAudio();
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(settings.tone, startAt);
+  gain.gain.setValueAtTime(0, startAt);
+  gain.gain.linearRampToValueAtTime(settings.volume / 100 * 0.35, startAt + 0.008);
+  oscillator.connect(gain).connect(context.destination);
+  oscillator.start(startAt);
+  return { oscillator, gain, startAt, stopped: false };
+}
+function stopVoice(voice, when) {
+  if (!voice || voice.stopped || !state.audioContext) return;
+  voice.stopped = true;
+  const at = Math.max(when, state.audioContext.currentTime);
+  voice.gain.gain.cancelScheduledValues(at);
+  voice.gain.gain.setTargetAtTime(0, at, 0.006);
+  try { voice.oscillator.stop(at + 0.035); } catch { /* already stopped */ }
+}
+function stopAllAudio() {
+  stopVoice(state.localVoice, state.audioContext?.currentTime || 0);
+  state.localVoice = null;
+  for (const voice of state.remoteVoices.values()) stopVoice(voice, state.audioContext?.currentTime || 0);
+  state.remoteVoices.clear();
+  state.audioTimelines.clear();
+}
+function playRemoteSignal(event) {
+  if (!settings.sound || event.stationId === state.stationId) return;
+  const context = ensureAudio();
+  let timeline = state.audioTimelines.get(event.transmissionId);
+  if (!timeline) {
+    timeline = { senderOrigin: event.timestamp, audioOrigin: context.currentTime + settings.jitter / 1000 };
+    state.audioTimelines.set(event.transmissionId, timeline);
+  }
+  const scheduled = event.forced ? context.currentTime : Math.max(context.currentTime + 0.004, timeline.audioOrigin + (event.timestamp - timeline.senderOrigin) / 1000);
+  if (event.state === 1) {
+    const old = state.remoteVoices.get(event.transmissionId);
+    stopVoice(old, context.currentTime);
+    state.remoteVoices.set(event.transmissionId, createVoice(scheduled));
+  } else {
+    stopVoice(state.remoteVoices.get(event.transmissionId), scheduled);
+    state.remoteVoices.delete(event.transmissionId);
+  }
+}
+
+function emitKey(keyState) {
+  if (!socket.connected || !state.sessionId) return;
+  socket.emit("key:state", { state: keyState, timestamp: performance.now(), sequence: ++state.sequence, sessionId: state.sessionId });
+}
+function typingTarget() {
+  const active = document.activeElement;
+  return active && ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(active.tagName) && active !== $("#key");
+}
+function keyDown(source) {
+  if (state.activeInput || $("#key").disabled) return;
+  state.activeInput = source;
+  ensureAudio();
+  state.localVoice = createVoice(state.audioContext.currentTime);
+  $("#key").classList.add("pressed");
+  $("#tx-light").classList.add("active");
+  emitKey(1);
+}
+function keyUp(source, force = false) {
+  if (!state.activeInput || (!force && state.activeInput !== source)) return;
+  emitKey(0);
+  stopVoice(state.localVoice, state.audioContext?.currentTime || 0);
+  state.localVoice = null;
+  state.activeInput = null;
+  $("#key").classList.remove("pressed");
+  $("#tx-light").classList.remove("active");
+}
+
+function renderChannels() {
+  const container = $("#channel-list");
+  container.replaceChildren();
+  for (const channel of state.channels) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `channel${channel.id === state.channelId ? " active" : ""}${channel.busy ? " busy" : ""}`;
+    const name = document.createElement("strong");
+    name.textContent = `${channel.private ? "⌁ " : ""}${channel.name}`;
+    const meta = document.createElement("span");
+    meta.textContent = `${channel.stationCount} station${channel.stationCount > 1 ? "s" : ""} · ${channel.busy ? "occupé" : "libre"}`;
+    button.append(name, meta);
+    button.addEventListener("click", () => {
+      if (channel.id === state.channelId) return;
+      keyUp(state.activeInput, true);
+      const code = channel.private ? $("#private-join-code").value : "";
+      socket.emit("channel:join", { channelId: channel.id, code });
+    });
+    container.append(button);
+  }
+}
+function renderStations() {
+  $("#station-count").textContent = String(state.stations.length);
+  const list = $("#station-list");
+  list.replaceChildren();
+  if (!state.stations.length) {
+    const item = document.createElement("li"); item.className = "muted"; item.textContent = "Aucune station"; list.append(item); return;
+  }
+  for (const station of state.stations) {
+    const item = document.createElement("li");
+    item.textContent = `${station.callsign}${station.id === state.stationId ? " · vous" : ""} · ${station.wpm} WPM`;
+    list.append(item);
+  }
+}
+function resetReception() {
+  $("#timeline").replaceChildren(Object.assign(document.createElement("span"), { className: "muted", textContent: "Les impulsions reçues apparaîtront ici." }));
+  $("#decoded-morse").textContent = "—"; $("#decoded-text").textContent = "—";
+  $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
+}
+function appendPulse(event) {
+  const timeline = $("#timeline");
+  if (timeline.querySelector(".muted")) timeline.replaceChildren();
+  const pulse = document.createElement("i");
+  pulse.className = `pulse ${event.mark === "-" ? "dah" : "dit"}`;
+  pulse.title = `${event.duration.toFixed(0)} ms`;
+  timeline.append(pulse);
+  while (timeline.children.length > 100) timeline.firstElementChild.remove();
+  timeline.scrollLeft = timeline.scrollWidth;
+}
+function renderDecoded(event) {
+  $("#decoded-morse").textContent = event.morse || event.pendingMorse || "—";
+  $("#decoded-text").textContent = event.decoded || "—";
+  $("#precision").textContent = `Précision ${event.precision ?? "—"}${event.precision !== null ? " %" : ""}`;
+  $("#effective-wpm").textContent = `Vitesse ${event.effectiveWpm ?? "—"}${event.effectiveWpm !== null ? " WPM" : ""}`;
+}
+function addLog(event) {
+  $("#empty-log")?.remove();
+  const row = document.createElement("tr");
+  const values = [
+    new Date().toLocaleTimeString("fr-FR"), event.callsign, event.morse || "—", event.decoded || "�",
+    `${event.effectiveWpm ?? "—"} WPM · ${event.precision ?? "—"} %`
+  ];
+  for (const value of values) { const cell = document.createElement("td"); cell.textContent = String(value); row.append(cell); }
+  $("#log-body").prepend(row);
+  while ($("#log-body").children.length > 100) $("#log-body").lastElementChild.remove();
+}
+
+socket.on("connect", () => {
+  setConnection(true, "Serveur connecté");
+  const saved = (localStorage.getItem("morse-live-callsign") || "").trim();
+  if (saved) { $("#callsign").value = saved; socket.emit("station:join", { callsign: saved }); }
+  clearInterval(state.pingTimer);
+  state.pingTimer = setInterval(() => {
+    const start = performance.now();
+    socket.timeout(2500).emit("station:ping", (error) => { if (!error) $("#rtt").textContent = String(Math.round(performance.now() - start)); });
+  }, 3000);
+});
+socket.on("disconnect", () => {
+  setConnection(false, "Reconnexion…");
+  state.joined = false; state.channelId = null; state.sessionId = null; state.sequence = 0; state.activeInput = null;
+  stopAllAudio(); $("#key").classList.remove("pressed"); $("#tx-light").classList.remove("active");
+  clearInterval(state.pingTimer);
+});
+socket.on("station:session", (session) => { state.stationId = session.stationId; state.sessionId = session.sessionId; state.sequence = session.sequence; });
+socket.on("station:joined", (station) => {
+  state.joined = true; state.stationId = station.id; state.callsign = station.callsign; state.channelId = station.channelId;
+  state.sessionId = station.sessionId; $("#header-callsign").textContent = station.callsign;
+  socket.emit("station:settings", { wpm: settings.wpm }); updateKeyAvailability();
+});
+socket.on("channel:list", (channels) => { state.channels = channels; renderChannels(); });
+socket.on("station:list", (stations) => { state.stations = stations; renderStations(); });
+socket.on("channel:status", (status) => {
+  if (status.joined) { state.channelId = status.channelId; resetReception(); }
+  if (status.channelId !== state.channelId) return;
+  state.busy = status.busy; state.transmitter = status.transmitter;
+  const channel = state.channels.find((item) => item.id === state.channelId);
+  $("#channel-state").textContent = channel?.name || state.channelId;
+  renderChannels(); updateKeyAvailability();
+});
+socket.on("transmission:start", (event) => {
+  state.currentTransmission = event.transmissionId; $("#rx-callsign").textContent = event.stationId === state.stationId ? "Votre émission" : event.callsign;
+  if (event.stationId === state.stationId) $("#wpm").disabled = true;
+  if (event.stationId !== state.stationId) $("#rx-light").classList.add("active");
+  resetReception();
+});
+socket.on("signal:state", playRemoteSignal);
+socket.on("signal:pulse", appendPulse);
+socket.on("signal:decoded", renderDecoded);
+socket.on("transmission:end", (event) => {
+  renderDecoded(event); addLog(event); $("#rx-light").classList.remove("active"); $("#rx-callsign").textContent = "En attente";
+  const voice = state.remoteVoices.get(event.transmissionId); stopVoice(voice, state.audioContext?.currentTime || 0);
+  state.remoteVoices.delete(event.transmissionId); state.audioTimelines.delete(event.transmissionId); state.currentTransmission = null;
+  if (event.stationId === state.stationId) {
+    $("#wpm").disabled = false;
+    stopVoice(state.localVoice, state.audioContext?.currentTime || 0);
+    state.localVoice = null; state.activeInput = null;
+    $("#key").classList.remove("pressed"); $("#tx-light").classList.remove("active");
+  }
+});
+socket.on("protocol:error", (error) => {
+  showError(`${error.code} · ${error.message}`);
+  if (["KEY_ALREADY_DOWN", "KEY_ALREADY_UP", "INVALID_TIMESTAMP", "INVALID_DURATION", "SEQUENCE_GAP"].includes(error.code)) keyUp(state.activeInput, true);
+});
+
+$("#station-form").addEventListener("submit", (event) => {
+  event.preventDefault(); const callsign = $("#callsign").value.trim().toUpperCase();
+  localStorage.setItem("morse-live-callsign", callsign); socket.emit("station:join", { callsign });
+});
+$("#channel-private").addEventListener("change", (event) => { $("#channel-code").disabled = !event.target.checked; });
+$("#channel-create-form").addEventListener("submit", (event) => {
+  event.preventDefault(); const isPrivate = $("#channel-private").checked;
+  socket.emit("channel:create", { name: $("#channel-name").value.trim(), private: isPrivate, code: isPrivate ? $("#channel-code").value : "" });
+});
+const keyButton = $("#key");
+keyButton.addEventListener("pointerdown", (event) => { if (event.button !== 0) return; event.preventDefault(); keyButton.setPointerCapture(event.pointerId); keyDown(`pointer:${event.pointerId}`); });
+keyButton.addEventListener("pointerup", (event) => keyUp(`pointer:${event.pointerId}`));
+keyButton.addEventListener("pointercancel", (event) => keyUp(`pointer:${event.pointerId}`, true));
+keyButton.addEventListener("lostpointercapture", () => keyUp(state.activeInput, true));
+document.addEventListener("keydown", (event) => { if (event.code === "Space" && !typingTarget()) { event.preventDefault(); if (!event.repeat) keyDown("keyboard"); } });
+document.addEventListener("keyup", (event) => { if (event.code === "Space") { event.preventDefault(); keyUp("keyboard"); } });
+window.addEventListener("blur", () => keyUp(state.activeInput, true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) keyUp(state.activeInput, true); });
+window.addEventListener("pagehide", () => { keyUp(state.activeInput, true); stopAllAudio(); });
+$("#audio-unlock").addEventListener("click", () => { stopAllAudio(); ensureAudio(); });
+$("#real-listening").addEventListener("change", (event) => $("#decoded-area").classList.toggle("concealed", event.target.checked));
+$("#clear-log").addEventListener("click", () => { $("#log-body").replaceChildren(Object.assign(document.createElement("tr"), { id: "empty-log" })); const cell = document.createElement("td"); cell.colSpan = 5; cell.className = "muted"; cell.textContent = "Aucune transmission reçue."; $("#empty-log").append(cell); });
+
+for (const name of ["wpm", "tone", "volume", "jitter"]) {
+  const input = $(`#${name}`); input.value = settings[name]; $(`#${name}-value`).textContent = String(settings[name]);
+  input.addEventListener("input", () => { settings[name] = Number(input.value); $(`#${name}-value`).textContent = input.value; localStorage.setItem(`morse-live-${name}`, input.value); if (name === "wpm" && state.joined) socket.emit("station:settings", { wpm: settings.wpm }); });
+}
+$("#sound-enabled").checked = settings.sound;
+$("#sound-enabled").addEventListener("change", (event) => { settings.sound = event.target.checked; localStorage.setItem("morse-live-sound", String(settings.sound)); if (!settings.sound) stopAllAudio(); else ensureAudio(); });
+updateKeyAvailability();

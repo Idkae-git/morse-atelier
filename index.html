@@ -1,0 +1,1571 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>Morse — atelier d'entraînement</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10151d;
+      --panel: #181f29;
+      --panel-soft: #1e2733;
+      --line: #2b3645;
+      --text: #f2f5f8;
+      --muted: #9aa8b8;
+      --accent: #c7f36b;
+      --accent-ink: #17200c;
+      --danger: #ff8e86;
+      --success: #c7f36b;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 82% 0%, #23302a 0, transparent 34rem),
+        var(--bg);
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+
+    .shell { width: min(940px, calc(100% - 40px)); margin: 0 auto; padding: 48px 0 64px; }
+    .topline { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 48px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 750; letter-spacing: .08em; }
+    .brand-mark { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid #48563c; border-radius: 12px; color: var(--accent); background: #202a1b; font-size: 17px; }
+    .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+    .status::before { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); content: ""; box-shadow: 0 0 12px #c7f36b80; }
+    .station-link { padding: 9px 12px; border: 1px solid #48563c; border-radius: 10px; color: var(--accent); background: #202a1b; font-size: 12px; font-weight: 750; text-decoration: none; }
+    .station-link:hover { border-color: var(--accent); }
+    .intro { max-width: 620px; margin-bottom: 32px; }
+    .eyebrow { margin: 0 0 12px; color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(32px, 6vw, 52px); line-height: 1.05; letter-spacing: -.045em; }
+    .intro p:last-child { max-width: 550px; margin: 16px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+
+    .trainer { overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #151c25eF; box-shadow: 0 24px 80px #00000030; }
+    .tabs { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); background: #131922; }
+    .tab { flex: 1; min-height: 46px; border: 1px solid transparent; border-radius: 11px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 700; transition: .18s ease; }
+    .tab:hover { color: var(--text); background: #1c2530; }
+    .tab[aria-selected="true"] { border-color: #3a4931; color: var(--accent); background: #222c1c; }
+    .practice { padding: clamp(20px, 5vw, 40px); }
+    .mode-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .mode-head h2 { margin: 0; font-size: 21px; letter-spacing: -.025em; }
+    .mode-head p { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .score { flex: 0 0 auto; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 12px; }
+    .score strong { color: var(--text); }
+
+    .settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 28px 0 20px; }
+    .setting-label { color: var(--muted); font-size: 12px; font-weight: 650; }
+    .segmented { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: #111720; }
+    .segment { min-height: 32px; padding: 0 12px; border: 0; border-radius: 7px; color: var(--muted); background: transparent; font-size: 12px; font-weight: 700; }
+    .segment.active { color: var(--text); background: #2a3542; }
+    .length-control { display: flex; align-items: center; gap: 8px; }
+    .length-control select { min-height: 38px; padding: 0 30px 0 11px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: #111720; }
+
+    .exercise { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; min-height: 205px; padding: 27px; border: 1px solid #303c4b; border-radius: 15px; background: linear-gradient(135deg, #1d2732, #19212b 68%); }
+    .exercise-copy { min-width: 0; }
+    .exercise-label { margin: 0 0 14px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .signal { min-height: 59px; display: flex; align-items: center; color: var(--accent); font-size: clamp(34px, 7vw, 54px); font-weight: 750; letter-spacing: .22em; line-height: 1; }
+    .signal.secret { color: #647284; letter-spacing: .12em; }
+    .morse-answer-code { min-height: 20px; margin-top: 5px; color: var(--accent); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 15px; letter-spacing: .12em; }
+    .exercise-hint { margin: 13px 0 0; color: var(--muted); font-size: 12px; }
+    .round-actions { display: flex; flex-direction: column; gap: 9px; }
+    .icon-button { display: inline-flex; min-width: 46px; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 0 13px; border: 1px solid #44523b; border-radius: 10px; color: var(--accent); background: #222c1c; font-weight: 750; }
+    .icon-button:hover { border-color: var(--accent); background: #2a371f; }
+    .icon-button .symbol { font-size: 17px; }
+    .answer-row { display: flex; gap: 10px; margin-top: 16px; }
+    .send-answer-row { align-items: center; flex-wrap: wrap; }
+    .send-answer-row .feedback { flex: 1 1 100px; min-width: 100px; min-height: 0; margin: 0 2px; }
+    .answer-input { width: 100%; min-width: 0; min-height: 48px; padding: 0 15px; border: 1px solid var(--line); border-radius: 10px; outline: none; color: var(--text); background: #111720; font-size: 14px; transition: border-color .18s; }
+    .answer-input:focus { border-color: #829b5e; box-shadow: 0 0 0 3px #c7f36b14; }
+    .answer-input::placeholder { color: #718092; }
+    .primary { flex: 0 0 auto; min-height: 48px; padding: 0 20px; border: 0; border-radius: 10px; color: var(--accent-ink); background: var(--accent); font-weight: 800; transition: filter .18s, transform .18s; }
+    .primary:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .feedback { min-height: 22px; margin: 10px 2px 0; color: var(--muted); font-size: 13px; }
+    .feedback.good { color: var(--success); }
+    .feedback.bad { color: var(--danger); }
+
+    .morse-input { display: flex; min-height: 53px; align-items: center; justify-content: center; margin-top: 16px; padding: 8px 15px; border: 1px dashed #465466; border-radius: 10px; color: var(--accent); background: #111720; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 21px; letter-spacing: .18em; }
+    .morse-input.empty { color: #718092; font-family: inherit; font-size: 12px; letter-spacing: 0; }
+    .morse-character-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; margin: 18px 0 24px; }
+    .morse-character { display: grid; min-height: 61px; justify-items: center; align-content: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: #111720; }
+    .morse-character:hover { border-color: var(--accent); background: #222c1c; }
+    .morse-character strong { color: var(--accent); font-size: 16px; }
+    .morse-character-code { display: flex; max-width: 100%; flex-wrap: wrap; justify-content: center; gap: 2px 6px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; line-height: 1.2; }
+    .morse-character-code span { display: inline-block; }
+    .explore-heading { margin: 22px 0 6px; font-size: 17px; }
+    .explore-description { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .explore-result { align-items: center; margin-top: 12px; }
+    .explore-decoded { display: block; min-height: 59px; max-width: 100%; overflow-wrap: anywhere; }
+    .explore-stats { display: grid; min-width: 130px; gap: 8px; }
+    .explore-stat { display: grid; gap: 4px; min-width: 130px; }
+    .explore-stat strong { font-size: 17px; }
+    .explore-pace { color: var(--muted); font-size: 11px; text-align: center; }
+    .key-hint { margin: 11px 1px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .options-menu { border-bottom: 1px solid var(--line); background: #131922; }
+    .options-menu summary { padding: 15px 20px; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 750; list-style-position: inside; }
+    .options-menu summary:hover { color: var(--text); }
+    .options-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 0 22px 20px; }
+    .option-control { display: grid; gap: 8px; }
+    .option-control label, .history-title { color: var(--text); font-size: 12px; font-weight: 700; }
+    .option-control input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .option-control input[type="checkbox"] { accent-color: var(--accent); }
+    .option-value { color: var(--muted); font-size: 11px; }
+    .option-control select, .option-control textarea { width: 100%; min-height: 40px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: #111720; }
+    .option-control textarea { min-height: 70px; resize: vertical; font-family: inherit; }
+    .repertoire-control { grid-column: 1 / -1; }
+    .letter-picker { display: grid; grid-template-columns: repeat(13, minmax(30px, 1fr)); gap: 5px; }
+    .letter-choice { position: relative; }
+    .letter-choice input { position: absolute; opacity: 0; }
+    .letter-choice span { display: grid; min-height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: #111720; cursor: pointer; font-size: 12px; font-weight: 750; }
+    .letter-choice input:checked + span { border-color: #647d45; color: var(--accent); background: #27321f; }
+    .letter-choice input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .history { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding-top: 15px; border-top: 1px solid var(--line); }
+    .history-panel { min-width: 0; }
+    .history-list { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; margin: 10px 0 0; list-style: none; }
+    .history-list li, .history-empty { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; }
+    .history-list strong { color: var(--text); }
+    .history-empty { display: inline-block; }
+    .morse-paddle { width: 100%; min-height: 88px; margin-top: 16px; border: 1px solid #526342; border-radius: 13px; color: var(--accent); background: linear-gradient(135deg, #293520, #202a1c); font-size: 16px; font-weight: 800; touch-action: none; user-select: none; }
+    .morse-paddle:hover, .morse-paddle.pressed { border-color: var(--accent); background: #35432a; }
+    .morse-paddle.pressed { box-shadow: 0 0 0 3px #c7f36b20; transform: scale(.995); }
+    .morse-paddle.beeping { box-shadow: 0 0 0 4px #c7f36b35, 0 0 30px #c7f36b35; }
+    .morse-paddle.is-slow, .morse-paddle.is-slow:hover, .morse-paddle.is-slow.pressed { border-color: #ff8e86; color: #ff8e86; background: #482724; }
+    .morse-paddle.is-slow.beeping { box-shadow: 0 0 0 4px #ff8e8640, 0 0 30px #ff8e8640; }
+    .morse-paddle.is-fast, .morse-paddle.is-fast:hover, .morse-paddle.is-fast.pressed { border-color: #7dd3fc; color: #7dd3fc; background: #1d3948; }
+    .morse-paddle.is-fast.beeping { box-shadow: 0 0 0 4px #7dd3fc40, 0 0 30px #7dd3fc40; }
+    .timing-visual { display: flex; min-height: 62px; align-items: flex-end; gap: 5px; overflow-x: auto; margin-top: 11px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #111720; }
+    .timing-pulse { display: flex; min-width: 24px; flex-direction: column; align-items: center; gap: 4px; color: var(--accent); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+    .timing-pulse i { display: block; min-width: 10px; height: 7px; border-radius: 5px; background: var(--accent); }
+    .timing-gap { align-self: center; padding: 3px 4px; border-radius: 5px; color: var(--muted); background: #202a36; font-size: 9px; white-space: nowrap; }
+    .timing-pulse.is-slow, .timing-gap.is-slow { color: #ff8e86; }
+    .timing-pulse.is-slow i { background: #ff8e86; }
+    .timing-pulse.is-fast, .timing-gap.is-fast { color: #7dd3fc; }
+    .timing-pulse.is-fast i { background: #7dd3fc; }
+    .timing-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 2px 0; color: var(--muted); font-size: 10px; }
+    .timing-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .timing-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .timing-legend .slow { background: #ff8e86; }
+    .timing-legend .fast { background: #7dd3fc; }
+    .timing-empty { align-self: center; color: var(--muted); font-size: 11px; }
+    .hidden { display: none !important; }
+    .footer-note { margin: 18px 4px 0; color: #7f8c9b; font-size: 11px; line-height: 1.6; }
+
+    @media (max-width: 560px) {
+      .shell { width: min(100% - 24px, 940px); padding-top: 26px; }
+      .topline { margin-bottom: 34px; }
+      .status { font-size: 0; }
+      .mode-head h2 { font-size: 18px; }
+      .score { padding: 7px 8px; font-size: 11px; }
+      .exercise { grid-template-columns: 1fr auto; min-height: 175px; padding: 20px 17px; }
+      .signal { letter-spacing: .12em; }
+      .icon-button { min-width: 42px; padding: 0 10px; }
+      .answer-row { gap: 7px; }
+      .primary { padding: 0 14px; }
+      .options-content { grid-template-columns: 1fr; }
+      .history { grid-column: auto; grid-template-columns: 1fr; }
+      .letter-picker { grid-template-columns: repeat(9, minmax(25px, 1fr)); }
+      .morse-character-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topline">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></div>
+      <div class="status">Entraînement hors ligne</div>
+      <a class="station-link" href="communication.html">Station en direct →</a>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">Pratiquez à votre rythme</p>
+      <h1>Le Morse, un signal à la fois.</h1>
+      <p>Écoutez et décodez des signaux, entraînez-vous à envoyer ou explorez librement les caractères Morse.</p>
+    </section>
+
+    <section class="trainer" aria-label="Entraînement au code Morse">
+      <div class="tabs" role="tablist" aria-label="Sens de l'exercice">
+        <button class="tab" id="tab-listen" type="button" role="tab" aria-selected="true" aria-controls="panel-listen">Écouter → décoder</button>
+        <button class="tab" id="tab-send" type="button" role="tab" aria-selected="false" aria-controls="panel-send">Voir → envoyer</button>
+        <button class="tab" id="tab-explore" type="button" role="tab" aria-selected="false" aria-controls="panel-explore">Explorer le Morse</button>
+      </div>
+      <details class="options-menu">
+        <summary>⚙ Options et historique des erreurs</summary>
+        <div class="options-content">
+          <div class="option-control">
+            <label for="listen-speed-setting">Vitesse de lecture</label>
+            <input id="listen-speed-setting" type="range" min="5" max="30" step="1" value="12">
+            <span class="option-value"><output id="listen-speed-value">12</output> mots par minute (WPM)</span>
+          </div>
+          <div class="option-control">
+            <label for="send-speed-setting">Vitesse d'envoi</label>
+            <input id="send-speed-setting" type="range" min="5" max="30" step="1" value="12">
+            <span class="option-value"><output id="send-speed-value">12</output> mots par minute (WPM), référence pour le rythme de saisie</span>
+          </div>
+          <div class="option-control">
+            <label for="tone-setting">Tonalité</label>
+            <input id="tone-setting" type="range" min="300" max="1000" step="10" value="600">
+            <span class="option-value"><output id="tone-value">600</output> Hz</span>
+          </div>
+          <div class="option-control">
+            <label for="send-delay-setting">Vérification automatique en mode envoi</label>
+            <input id="send-delay-setting" type="range" min="0.5" max="5" step="0.5" value="2">
+            <span class="option-value">Après <output id="send-delay-value">2</output> secondes sans signal</span>
+          </div>
+          <div class="option-control">
+            <label for="timing-threshold-setting">Précision temporelle minimale</label>
+            <input id="timing-threshold-setting" type="range" min="10" max="90" step="5" value="70">
+            <span class="option-value"><output id="timing-threshold-value">70</output> % pour valider un signal. Calcul comparé au rythme défini en WPM.</span>
+          </div>
+          <div class="option-control">
+            <label for="paddle-timing-color-setting">Couleur du KEY selon le rythme</label>
+            <input id="paddle-timing-color-setting" type="checkbox" checked>
+            <span class="option-value">Activez ou désactivez l'indicateur de couleur du bouton KEY.</span>
+          </div>
+          <div class="option-control">
+            <label for="timing-tolerance-setting">Tolérance pour un rythme conforme</label>
+            <input id="timing-tolerance-setting" type="range" min="5" max="50" step="5" value="10">
+            <span class="option-value">±<output id="timing-tolerance-value">10</output> % autour de la durée cible.</span>
+          </div>
+          <div class="option-control repertoire-control">
+            <label for="repertoire-mode">Caractères proposés</label>
+            <select id="repertoire-mode">
+              <option value="koch">Koch progressif</option>
+              <option value="cwops">CWops</option>
+              <option value="custom">Ma liste de caractères</option>
+            </select>
+            <span class="option-value" id="repertoire-description">Ordre Koch : entraînez-vous sur les N premières lettres.</span>
+          </div>
+          <div class="option-control" id="character-count-control">
+            <label for="character-count">Nombre de caractères dans le pool</label>
+            <input id="character-count" type="range" min="1" max="42" step="1" value="12">
+            <span class="option-value"><output id="character-count-value">12</output> caractères</span>
+          </div>
+          <div class="option-control hidden" id="custom-entry-control">
+            <label for="custom-letters">Ou saisir une liste (ex. A B C 1 ?)</label>
+            <textarea id="custom-letters" maxlength="150" placeholder="A B C 1 ?" aria-label="Caractères personnalisés"></textarea>
+            <span class="option-value">Lettres, chiffres et signes Morse pris en charge : . , ? / = -.</span>
+          </div>
+          <div class="option-control repertoire-control hidden" id="custom-picker-control">
+            <label>Sélectionner les caractères de la liste</label>
+            <button class="icon-button" id="select-all-characters" type="button">Tout cocher</button>
+            <div class="letter-picker" id="letter-picker"></div>
+          </div>
+          <div class="history">
+            <div class="history-panel">
+              <div class="history-title">Écouter → décoder · erreurs de reconnaissance</div>
+              <ul class="history-list" id="listen-history" aria-live="polite"></ul>
+              <span class="history-empty hidden" id="listen-history-empty">Aucune erreur enregistrée.</span>
+            </div>
+            <div class="history-panel">
+              <div class="history-title">Voir → envoyer · erreurs de code et de rythme</div>
+              <ul class="history-list" id="send-history" aria-live="polite"></ul>
+              <span class="history-empty hidden" id="send-history-empty">Aucune erreur enregistrée.</span>
+            </div>
+            <button class="icon-button" id="reset-statistics" type="button">Réinitialiser les statistiques</button>
+            <p class="option-value" id="storage-message" aria-live="polite"></p>
+          </div>
+        </div>
+      </details>
+
+      <section class="practice" id="panel-listen" role="tabpanel" aria-labelledby="tab-listen">
+        <div class="mode-head">
+          <div>
+            <h2>Qu'avez-vous entendu ?</h2>
+            <p>Écoutez le signal et saisissez le caractère ou le mot correspondant.</p>
+          </div>
+          <div class="score" aria-live="polite">Score <strong id="score-listen">0 / 0</strong></div>
+        </div>
+        <div class="settings">
+          <span class="setting-label">Exercice</span>
+          <div class="segmented" role="group" aria-label="Type d'exercice">
+            <button class="segment active" type="button" data-kind="letter" aria-pressed="true">Une lettre</button>
+            <button class="segment" type="button" data-kind="word" aria-pressed="false">Un mot</button>
+          </div>
+          <label class="length-control hidden" id="length-control">
+            <span class="setting-label">Longueur</span>
+            <select id="word-length" aria-label="Longueur du mot">
+              <option value="3">3 lettres</option>
+              <option value="4" selected>4 lettres</option>
+              <option value="5">5 lettres</option>
+              <option value="6">6 lettres</option>
+            </select>
+          </label>
+        </div>
+        <div class="exercise">
+          <div class="exercise-copy">
+            <p class="exercise-label">Signal audio</p>
+            <div class="signal secret" id="listen-reveal" aria-label="Réponse masquée"></div>
+            <div class="morse-answer-code hidden" id="listen-code"></div>
+            <p class="exercise-hint" id="listen-hint">Appuyez sur lecture pour commencer.</p>
+          </div>
+          <div class="round-actions">
+            <button class="icon-button" id="play-signal" type="button" aria-label="Écouter le signal Morse"><span class="symbol" aria-hidden="true">▶</span><span class="play-text">Écouter</span></button>
+            <button class="icon-button" id="help-answer" type="button"><span class="symbol" aria-hidden="true">?</span><span class="play-text">Aide</span></button>
+            <button class="icon-button" id="new-listen" type="button"><span class="symbol" aria-hidden="true">↻</span><span class="play-text" id="new-listen-label">Nouvel exercice</span></button>
+          </div>
+        </div>
+        <form class="answer-row" id="listen-form">
+          <input class="answer-input" id="listen-answer" type="text" autocomplete="off" autocapitalize="characters" maxlength="6" placeholder="Votre réponse…" aria-label="Votre réponse">
+          <button class="primary" id="check-listen" type="submit">Vérifier</button>
+        </form>
+        <p class="feedback" id="listen-feedback" aria-live="polite"></p>
+      </section>
+
+      <section class="practice hidden" id="panel-send" role="tabpanel" aria-labelledby="tab-send">
+        <div class="mode-head">
+          <div>
+            <h2>Envoyez le bon signal</h2>
+            <p>La lettre ou le mot s'affiche : envoyez son code en maintenant le bouton.</p>
+          </div>
+          <div class="score" aria-live="polite">Score <strong id="score-send">0 / 0</strong></div>
+        </div>
+        <div class="settings">
+          <span class="setting-label">Exercice</span>
+          <div class="segmented" role="group" aria-label="Type d'exercice à envoyer">
+            <button class="segment active" type="button" data-send-kind="letter" aria-pressed="true">Une lettre</button>
+            <button class="segment" type="button" data-send-kind="word" aria-pressed="false">Un mot</button>
+          </div>
+          <label class="length-control hidden" id="send-length-control">
+            <span class="setting-label">Longueur</span>
+            <select id="send-word-length" aria-label="Longueur du mot à envoyer">
+              <option value="3">3 lettres</option>
+              <option value="4" selected>4 lettres</option>
+              <option value="5">5 lettres</option>
+              <option value="6">6 lettres</option>
+            </select>
+          </label>
+        </div>
+        <div class="exercise">
+          <div class="exercise-copy">
+            <p class="exercise-label">À envoyer en Morse</p>
+            <div class="signal" id="send-prompt" aria-live="polite">A</div>
+            <div class="morse-answer-code hidden" id="send-code" aria-live="polite"></div>
+            <p class="exercise-hint" id="send-hint">Une nouvelle cible est tirée dans votre répertoire.</p>
+          </div>
+          <div class="round-actions">
+            <button class="icon-button" id="help-send" type="button"><span class="symbol" aria-hidden="true">?</span><span class="play-text">Aide</span></button>
+            <button class="icon-button" id="new-prompt" type="button" aria-label="Nouvelle cible"><span class="symbol" aria-hidden="true">↻</span><span class="play-text">Autre cible</span></button>
+          </div>
+        </div>
+        <div class="morse-input empty" id="morse-display" aria-live="polite">Votre code apparaîtra ici</div>
+        <div class="timing-visual" id="timing-visual" aria-label="Visualisation du timing Morse" aria-live="polite"><span class="timing-empty">La chronologie dit / dah / espaces apparaîtra ici.</span></div>
+        <button class="morse-paddle" id="morse-paddle" type="button" aria-label="KEY : maintenir pour saisir un signal Morse">KEY</button>
+        <div class="answer-row send-answer-row">
+          <button class="primary" id="check-signal" type="button">Vérifier le signal</button>
+          <button class="icon-button" id="undo-signal" type="button">Tout effacer</button>
+          <p class="feedback" id="send-feedback" aria-live="polite"></p>
+        </div>
+        <div class="timing-legend" aria-label="Légende de la chronologie">
+          <span><i></i>Rythme conforme</span>
+          <span><i class="slow"></i>Trop lent</span>
+          <span><i class="fast"></i>Trop rapide</span>
+        </div>
+        <p class="key-hint" id="timing-reference" aria-live="polite"></p>
+        <p class="key-hint" id="timing-precision" aria-live="polite">Précision temporelle et vitesse saisie : pas encore calculées.</p>
+        <p class="key-hint">Maintenez la barre <strong>Espace</strong> ou le bouton : appui court = dit (1 unité), long = dah (3 unités). Silence d'1 unité entre signaux, 3 unités entre lettres, 7 unités entre mots. Entrée pour vérifier.</p>
+      </section>
+
+      <section class="practice hidden" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore">
+        <div class="mode-head">
+          <div>
+            <h2>Écouter et explorer les caractères</h2>
+            <p>Cliquez sur un caractère pour entendre son code Morse.</p>
+          </div>
+        </div>
+        <div class="morse-character-grid" id="morse-character-grid" role="group" aria-label="Tous les caractères Morse disponibles"></div>
+        <p class="feedback" id="explore-listen-feedback" aria-live="polite"></p>
+
+        <h3 class="explore-heading">Envoyer librement</h3>
+        <p class="explore-description">Saisissez un ou plusieurs caractères sans cible aléatoire. Les pauses entre les lettres et les mots déterminent leur interprétation; la précision compare les durées à votre WPM.</p>
+        <div class="morse-input empty" id="explore-morse-display" aria-live="polite">Votre code apparaîtra ici</div>
+        <div class="exercise explore-result" aria-live="polite">
+          <div class="exercise-copy">
+            <p class="exercise-label">Caractère(s) interprété(s)</p>
+            <div class="signal explore-decoded" id="explore-decoded">Aucun signal</div>
+          </div>
+          <div class="explore-stats" aria-label="Statistiques de la saisie">
+            <div class="score explore-stat"><strong id="explore-precision">—</strong><span>Précision</span></div>
+            <div class="score explore-stat"><strong><span id="explore-wpm">—</span> WPM</strong><span>Vitesse saisie</span></div>
+            <span class="explore-pace" id="explore-pace">En attente</span>
+          </div>
+        </div>
+        <div class="timing-visual" id="explore-timing-visual" aria-label="Chronologie Morse de la saisie libre" aria-live="polite"><span class="timing-empty">La chronologie dit / dah / espaces apparaîtra ici.</span></div>
+        <button class="morse-paddle" id="explore-paddle" type="button" aria-label="KEY : maintenir pour saisir un signal Morse">KEY</button>
+        <div class="answer-row send-answer-row">
+          <button class="primary" id="explore-interpret" type="button">Interpréter</button>
+          <button class="icon-button" id="explore-clear" type="button">Tout effacer</button>
+          <p class="feedback" id="explore-feedback" aria-live="polite"></p>
+        </div>
+        <div class="timing-legend" aria-label="Légende de la chronologie">
+          <span><i></i>Rythme conforme</span>
+          <span><i class="slow"></i>Trop lent</span>
+          <span><i class="fast"></i>Trop rapide</span>
+        </div>
+        <p class="key-hint" id="explore-timing-reference" aria-live="polite"></p>
+        <p class="key-hint">Maintenez le bouton KEY ou la barre <strong>Espace</strong> : appui court = dit, appui long = dah. Un silence d'environ 3 unités sépare les caractères; 7 unités séparent les mots.</p>
+      </section>
+    </section>
+    <p class="footer-note">Alphabet Morse international : A–Z, chiffres et ponctuation. Les vitesses de lecture et d'envoi, la tonalité et le répertoire se règlent dans les options.</p>
+    <p class="footer-note">Cette page web a &#233;t&#233; r&#233;alis&#233;e avec l'IA gr&#226;ce au vibe coding.</p>
+  </main>
+
+  <script>
+    (() => {
+      const MORSE = {
+        A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.",
+        G: "--.", H: "....", I: "..", J: ".---", K: "-.-", L: ".-..",
+        M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.",
+        S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-",
+        Y: "-.--", Z: "--..",
+        1: ".----", 2: "..---", 3: "...--", 4: "....-", 5: ".....",
+        6: "-....", 7: "--...", 8: "---..", 9: "----.", 0: "-----",
+        "?": "..--..", ".": ".-.-.-", ",": "--..--", "/": "-..-.",
+        "=": "-...-", "-": "-....-"
+      };
+      const MORSE_TO_CHARACTER = Object.fromEntries(Object.entries(MORSE).map(([character, code]) => [code, character]));
+      const LETTERS = Object.keys(MORSE);
+      const CWOPS_ORDER = "T E A N O I S 1 4 R H D L 2 5 U C M W 3 6 ? F Y P G 7 9 / B V K J 8 0 = X Q Z -".split(" ");
+      const KOCH_ORDER = "K M U R E S N A P T L W I . J Z = F O Y , V G 5 / Q 9 2 H 3 8 B ? 4 7 C 1 D 6 0 X".split(" ");
+      const KOCH_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?/=-".split("");
+      const WORDS = {
+        3: ["AMI", "AIR", "ARC", "BUS", "EAU", "FEU", "LIT", "MER", "MOT", "NID", "NON", "OUI", "POT", "ROI", "RUE", "SAC", "SEL", "AGE", "AIL", "ART", "BAL", "BAR", "BAS", "BEC", "BON", "BUT", "CAR", "CLE", "COQ", "COT", "CRI", "DOS", "FIL", "FIN", "FOU", "GAZ", "GEL", "ILE", "JEU", "JUS", "LAC", "LOT", "ROC", "SOL"],
+        4: ["CHAT", "CIEL", "CODE", "JOUR", "LION", "LUNE", "MAIN", "MOTO", "NOIR", "NOTE", "NUIT", "PONT", "PORT", "ROSE", "VENT", "AIDE", "AMIE", "ANGE", "ARME", "BASE", "BLOC", "BOIS", "BORD", "BRAS", "BRUT", "CAFE", "CAMP", "CAPE", "CAVE", "CHEF", "CHOU", "CIRE", "CLEF", "COIN", "COUP", "CUBE", "DAME", "DATE", "DEUX", "DIRE", "DOSE", "ECHO", "FACE", "FAIM", "FAIT", "FILS", "FOND", "FOUR", "GARE", "GRIS", "HAUT", "HIER", "IRIS", "JEAN", "JOLI", "LAME", "LIRE", "LOUP", "MARE", "MIEL", "MODE", "MOIS", "MUSE", "NOUS", "ORAL", "PAIN", "PAIR", "PAPA", "PEUR", "PIED", "PILE", "PIPE", "PLAN", "PRIX", "RANG", "RARE", "REIN", "RIRE", "RIDE", "ROUE", "SAGE", "SANG", "SANS", "SEAU", "SEUL", "SOIR", "SORT", "SUER", "TARD", "TETE", "TIRE", "TOIT", "TOUR", "TOUT", "VERT", "VIDE", "VOTE"],
+        5: ["AVION", "CARTE", "FLEUR", "LIVRE", "MERCI", "MORSE", "NUAGE", "PAUSE", "PIANO", "PLAGE", "POMME", "RADIO", "ROUTE", "SALUT", "TABLE", "TERRE", "TRAIN", "TIGRE", "AIDER", "AIMER", "ALBUM", "AMOUR", "ANGLE", "ARBRE", "ARMEE", "AVOIR", "BAGUE", "BANDE", "BARRE", "BELLE", "BIBLE", "BILLE", "BLANC", "BOCAL", "BONNE", "BOULE", "BRAVE", "BRUME", "CABLE", "CADET", "CALME", "CANAL", "CANNE", "CAPTE", "CAUSE", "CELLE", "CHAIR", "CHANT", "CHIEN", "CHOSE", "CLAIR", "CLONE", "COEUR", "COMME", "CONTE", "CORDE", "COUPE", "COURT", "CRANE", "CREME", "DANSE", "DEBUT", "DECOR", "DEGRE", "DELAI", "DEMON", "DENIM", "DENSE", "DENTS", "DONNE", "DOUCE", "DOUZE", "DROIT", "ECRAN", "ECRIT", "EGALE", "ELIRE"],
+        6: ["BATEAU", "CHEVAL", "FLECHE", "GATEAU", "JARDIN", "SOLEIL", "SOURIS", "SIGNAL", "TOMATE", "TRESOR", "ANANAS", "ANIMAL", "AVENIR", "BALADE", "BANANE", "BEAUTE", "BOUCLE", "BOURSE", "BOUTON", "BREVET", "BRIQUE", "BUREAU", "CAHIER", "CALMER", "CANARD", "CASQUE", "CERCLE", "CHANCE", "CHARGE", "CHEMIN", "CHERIE", "CHOSES", "CIMENT", "CINEMA", "CIRQUE", "CLIENT", "CLIMAT", "COMBAT", "COMETE", "COPAIN", "CORAIL", "COULEE", "COUPER", "COURIR", "CRAYON", "CREUSE", "CUISSE", "DANGER", "DEBOUT", "DECIDE", "DEVOIR", "DOUCHE", "DOUTER", "ECRIRE", "EFFORT", "ELEVER", "ENCORE", "ENFANT", "ENVERS", "EPOQUE", "ERREUR", "ESPACE", "ESTIME", "ETOILE", "ETUDIE", "EXACTE"]
+      };
+      const $ = (selector) => document.querySelector(selector);
+      const STORAGE_KEY = "morse-training-v1";
+      let kind = "letter";
+      let sendKind = "letter";
+      let listenAnswer = "";
+      let sendTarget = "";
+      let listenRight = 0;
+      let listenTotal = 0;
+      let sendRight = 0;
+      let sendTotal = 0;
+      let audioContext;
+      let listenSpeed = 12;
+      let sendSpeed = 12;
+      let tone = 600;
+      let sendVerifyDelay = 2;
+      let minimumTimingPrecision = 70;
+      let paddleTimingColorEnabled = true;
+      let timingTolerancePercent = 10;
+      let sendVerifyTimer = null;
+      let paddleDownAt = null;
+      let paddleUnit = 100;
+      let paddleGap = 0;
+      let paddleGapKind = "signal";
+      let lastPulseEndedAt = null;
+      let activeOscillator = null;
+      let activeGain = null;
+      let timingInterval = null;
+      let listenResolved = false;
+      let listenTimer = null;
+      let sendTimer = null;
+      let activePaddleMode = null;
+      let repertoireMode = "koch";
+      let characterCount = 12;
+      let customLetters = ["A", "B", "C", "D"];
+      let activeLetters = KOCH_ORDER.slice(0, characterCount);
+      let histories = {
+        listen: makeHistory(),
+        send: makeHistory()
+      };
+
+      function makeHistory() {
+        return Object.fromEntries(KOCH_ALPHABET.map((letter) => [letter, {
+          attempts: 0,
+          errors: 0,
+          precisionTotal: 0,
+          precisionSamples: 0,
+          wpmTotal: 0,
+          wpmSamples: 0
+        }]));
+      }
+
+      function normalizeCharacters(value) {
+        return [...new Set([...value.toUpperCase()].filter((character) => Object.hasOwn(MORSE, character)))];
+      }
+
+      function randomLetter(mode) {
+        const source = histories[mode];
+        const choices = activeLetters;
+        if (!choices.length) return "";
+        const weightFor = (letter) => {
+          const entry = source[letter];
+          const errorRate = entry.attempts ? entry.errors / entry.attempts : 0;
+          return 1 + Math.min(0.5, errorRate * 0.5);
+        };
+        const totalWeight = choices.reduce((total, letter) => total + weightFor(letter), 0);
+        let selection = Math.random() * totalWeight;
+        for (const letter of choices) {
+          selection -= weightFor(letter);
+          if (selection < 0) return letter;
+        }
+        return choices[choices.length - 1];
+      }
+      function randomWord(length, mode, previous) {
+        const available = WORDS[length].filter((word) => [...word].every((letter) => activeLetters.includes(letter)));
+        const alternatives = available.filter((word) => word !== previous);
+        const words = alternatives.length ? alternatives : available;
+        if (!words.length) return "";
+        const source = histories[mode];
+        const weights = words.map((word) => word.split("").reduce((total, letter) => {
+          const entry = source[letter];
+          const errorRate = entry.attempts ? entry.errors / entry.attempts : 0;
+          return total + 1 + Math.min(0.5, errorRate * 0.5);
+        }, 0));
+        const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+        let selection = Math.random() * totalWeight;
+        for (let i = 0; i < words.length; i += 1) {
+          selection -= weights[i];
+          if (selection < 0) return words[i];
+        }
+        return words[words.length - 1];
+      }
+      const setFeedback = (id, message, result) => {
+        const element = $(id);
+        element.textContent = message;
+        element.className = `feedback${result ? ` ${result}` : ""}`;
+      };
+      const updateScores = () => {
+        $("#score-listen").textContent = `${listenRight} / ${listenTotal}`;
+        $("#score-send").textContent = `${sendRight} / ${sendTotal}`;
+      };
+
+      function updateActiveLetters() {
+        if (repertoireMode === "koch") {
+          activeLetters = KOCH_ORDER.slice(0, characterCount);
+          $("#repertoire-description").textContent = `${characterCount} premier${characterCount > 1 ? "s" : ""} caractère${characterCount > 1 ? "s" : ""} de l'ordre Koch : ${activeLetters.join(" ")}`;
+        } else if (repertoireMode === "cwops") {
+          activeLetters = CWOPS_ORDER.slice(0, characterCount);
+          $("#repertoire-description").textContent = `${characterCount} premiers caractères de l'ordre CWops : ${activeLetters.join(" ")}`;
+        } else {
+          activeLetters = KOCH_ALPHABET.filter((character) => customLetters.includes(character));
+          $("#repertoire-description").textContent = activeLetters.length
+            ? `Votre pool : ${activeLetters.join(" ")}`
+            : "Sélectionnez au moins une lettre pour commencer.";
+        }
+        $("#character-count-control").classList.toggle("hidden", repertoireMode === "custom");
+        $("#custom-entry-control").classList.toggle("hidden", repertoireMode !== "custom");
+        $("#custom-picker-control").classList.toggle("hidden", repertoireMode !== "custom");
+      }
+
+      function renderLetterPicker() {
+        const picker = $("#letter-picker");
+        picker.replaceChildren();
+        const allSelected = KOCH_ALPHABET.every((character) => customLetters.includes(character));
+        $("#select-all-characters").textContent = allSelected ? "Tout décocher" : "Tout cocher";
+        for (const letter of KOCH_ALPHABET) {
+          const label = document.createElement("label");
+          label.className = "letter-choice";
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.value = letter;
+          input.checked = customLetters.includes(letter);
+          input.setAttribute("aria-label", letter);
+          input.addEventListener("change", () => {
+            customLetters = [...picker.querySelectorAll("input:checked")].map((checkbox) => checkbox.value);
+            $("#custom-letters").value = customLetters.join(" ");
+            updateActiveLetters();
+            savePracticeData();
+            newListenRound();
+            newSendRound();
+          });
+          const span = document.createElement("span");
+          span.textContent = letter;
+          label.append(input, span);
+          picker.append(label);
+        }
+      }
+
+      function selectAllCharacters() {
+        const allSelected = KOCH_ALPHABET.every((character) => customLetters.includes(character));
+        customLetters = allSelected ? [] : [...KOCH_ALPHABET];
+        $("#custom-letters").value = customLetters.join(" ");
+        renderLetterPicker();
+        updateActiveLetters();
+        savePracticeData();
+        newListenRound();
+        newSendRound();
+      }
+
+      function loadPracticeData() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+          if (saved && typeof saved === "object") {
+            const legacySpeed = Number.isFinite(saved.speed) ? Math.min(30, Math.max(5, saved.speed)) : null;
+            if (Number.isFinite(saved.listenSpeed)) listenSpeed = Math.min(30, Math.max(5, saved.listenSpeed));
+            else if (legacySpeed !== null) listenSpeed = legacySpeed;
+            if (Number.isFinite(saved.sendSpeed)) sendSpeed = Math.min(30, Math.max(5, saved.sendSpeed));
+            else if (legacySpeed !== null) sendSpeed = legacySpeed;
+            if (Number.isFinite(saved.tone)) tone = Math.min(1000, Math.max(300, saved.tone));
+            if (Number.isFinite(saved.sendVerifyDelay)) sendVerifyDelay = Math.min(5, Math.max(0.5, saved.sendVerifyDelay));
+            if (Number.isFinite(saved.minimumTimingPrecision)) minimumTimingPrecision = Math.min(90, Math.max(10, saved.minimumTimingPrecision));
+            if (typeof saved.paddleTimingColorEnabled === "boolean") paddleTimingColorEnabled = saved.paddleTimingColorEnabled;
+            if (Number.isFinite(saved.timingTolerancePercent)) {
+              timingTolerancePercent = Math.min(50, Math.max(5, Math.round(saved.timingTolerancePercent / 5) * 5));
+            }
+            if (["koch", "cwops", "custom"].includes(saved.repertoireMode)) repertoireMode = saved.repertoireMode;
+            if (Number.isFinite(saved.characterCount)) characterCount = Math.min(CWOPS_ORDER.length, Math.max(1, Math.floor(saved.characterCount)));
+            if (Array.isArray(saved.customLetters)) {
+              const valid = saved.customLetters.filter((letter) => KOCH_ALPHABET.includes(letter));
+              if (valid.length) customLetters = [...new Set(valid)];
+            }
+          }
+          if (saved && saved.histories && typeof saved.histories === "object") {
+            for (const mode of ["listen", "send"]) {
+              const source = saved.histories[mode];
+              if (!source || typeof source !== "object") continue;
+              for (const letter of KOCH_ALPHABET) {
+                const entry = source[letter];
+                if (entry && Number.isFinite(entry.attempts) && Number.isFinite(entry.errors)) {
+                  histories[mode][letter] = {
+                    attempts: Math.max(0, Math.floor(entry.attempts)),
+                    errors: Math.max(0, Math.floor(entry.errors)),
+                    precisionTotal: Number.isFinite(entry.precisionTotal) ? Math.max(0, entry.precisionTotal) : 0,
+                    precisionSamples: Number.isFinite(entry.precisionSamples) ? Math.max(0, Math.floor(entry.precisionSamples)) : 0,
+                    wpmTotal: Number.isFinite(entry.wpmTotal) ? Math.max(0, entry.wpmTotal) : 0,
+                    wpmSamples: Number.isFinite(entry.wpmSamples) ? Math.max(0, Math.floor(entry.wpmSamples)) : 0
+                  };
+                }
+              }
+            }
+          } else if (saved && saved.history && typeof saved.history === "object") {
+            for (const letter of KOCH_ALPHABET) {
+              const entry = saved.history[letter];
+              if (entry && Number.isFinite(entry.attempts) && Number.isFinite(entry.errors)) {
+                histories.listen[letter] = {
+                  attempts: Math.max(0, Math.floor(entry.attempts)),
+                  errors: Math.max(0, Math.floor(entry.errors)),
+                  precisionTotal: 0,
+                  precisionSamples: 0,
+                  wpmTotal: 0,
+                  wpmSamples: 0
+                };
+              }
+            }
+          }
+        } catch (error) {
+          $("#storage-message").textContent = "Historique local illisible ; les nouvelles réponses seront enregistrées.";
+        }
+        $("#listen-speed-setting").value = String(listenSpeed);
+        $("#send-speed-setting").value = String(sendSpeed);
+        $("#tone-setting").value = String(tone);
+        $("#listen-speed-value").value = String(listenSpeed);
+        $("#listen-speed-value").textContent = String(listenSpeed);
+        $("#send-speed-value").value = String(sendSpeed);
+        $("#send-speed-value").textContent = String(sendSpeed);
+        $("#tone-value").value = String(tone);
+        $("#tone-value").textContent = String(tone);
+        $("#send-delay-setting").value = String(sendVerifyDelay);
+        $("#send-delay-value").value = String(sendVerifyDelay);
+        $("#send-delay-value").textContent = String(sendVerifyDelay);
+        $("#timing-threshold-setting").value = String(minimumTimingPrecision);
+        $("#timing-threshold-value").value = String(minimumTimingPrecision);
+        $("#timing-threshold-value").textContent = String(minimumTimingPrecision);
+        $("#paddle-timing-color-setting").checked = paddleTimingColorEnabled;
+        $("#timing-tolerance-setting").value = String(timingTolerancePercent);
+        $("#timing-tolerance-value").value = String(timingTolerancePercent);
+        $("#timing-tolerance-value").textContent = String(timingTolerancePercent);
+        $("#repertoire-mode").value = repertoireMode;
+        $("#character-count").value = String(characterCount);
+        $("#character-count-value").value = String(characterCount);
+        $("#character-count-value").textContent = String(characterCount);
+        $("#custom-letters").value = customLetters.join(" ");
+        renderLetterPicker();
+        updateActiveLetters();
+        renderHistory("listen");
+        renderHistory("send");
+      }
+
+      function savePracticeData() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            listenSpeed, sendSpeed, tone, sendVerifyDelay, minimumTimingPrecision, paddleTimingColorEnabled, timingTolerancePercent,
+            repertoireMode, characterCount, customLetters, histories
+          }));
+        } catch (error) {
+          $("#storage-message").textContent = "Impossible d'enregistrer localement ; l'historique sera perdu à la fermeture.";
+        }
+      }
+
+      function renderHistory(mode) {
+        const list = $(`#${mode}-history`);
+        list.replaceChildren();
+        const history = histories[mode];
+        const practiced = KOCH_ALPHABET.filter((letter) => history[letter].attempts > 0)
+          .sort((a, b) => history[b].errors - history[a].errors);
+        $(`#${mode}-history-empty`).classList.toggle("hidden", practiced.length > 0);
+        for (const letter of practiced) {
+          const entry = history[letter];
+          const item = document.createElement("li");
+          const accuracy = document.createElement("strong");
+          accuracy.textContent = letter;
+          const parts = [`${entry.errors} erreur${entry.errors === 1 ? "" : "s"} / ${entry.attempts} essai${entry.attempts === 1 ? "" : "s"}`];
+          if (mode === "send" && entry.precisionSamples) {
+            parts.push(`précision moy. ${Math.round(entry.precisionTotal / entry.precisionSamples)} %`);
+            if (entry.wpmSamples) parts.push(`vitesse moy. ${(entry.wpmTotal / entry.wpmSamples).toFixed(1)} WPM`);
+          }
+          item.append(accuracy, ` · ${parts.join(" · ")}`);
+          list.append(item);
+        }
+      }
+
+      function resetStatistics() {
+        histories = {
+          listen: makeHistory(),
+          send: makeHistory()
+        };
+        listenRight = 0;
+        listenTotal = 0;
+        sendRight = 0;
+        sendTotal = 0;
+        updateScores();
+        renderHistory("listen");
+        renderHistory("send");
+        savePracticeData();
+        $("#storage-message").textContent = "Les scores et les historiques des deux modes ont été réinitialisés.";
+        newListenRound();
+        newSendRound();
+      }
+
+      function recordAttempt(mode, expected, actualCodes, timingErrors = new Set(), timingPrecision = null, timingWpm = null) {
+        const history = histories[mode];
+        for (let i = 0; i < expected.length; i += 1) {
+          const target = expected[i];
+          const entry = history[target];
+          if (!entry) continue;
+          entry.attempts += 1;
+          if (actualCodes[i] !== MORSE[target] || timingErrors.has(i)) entry.errors += 1;
+          if (mode === "send" && timingPrecision !== null) {
+            entry.precisionTotal += timingPrecision;
+            entry.precisionSamples += 1;
+          }
+          if (mode === "send" && timingWpm !== null) {
+            entry.wpmTotal += timingWpm;
+            entry.wpmSamples += 1;
+          }
+        }
+        renderHistory(mode);
+        savePracticeData();
+      }
+
+      function newListenRound() {
+        if (listenTimer !== null) window.clearTimeout(listenTimer);
+        listenTimer = null;
+        listenResolved = false;
+        const size = kind === "letter" ? 1 : Number($("#word-length").value);
+        const text = kind === "letter" ? randomLetter("listen") : randomWord(size, "listen", listenAnswer);
+        listenAnswer = text;
+        $("#listen-answer").value = "";
+        $("#listen-answer").maxLength = size;
+        $("#listen-reveal").textContent = "";
+        $("#listen-reveal").setAttribute("aria-label", "Réponse masquée");
+        $("#listen-code").textContent = "";
+        $("#listen-code").classList.add("hidden");
+        $("#listen-hint").textContent = !text
+          ? `Aucun mot de ${size} lettres ne correspond au répertoire. Ajoutez des lettres ou changez la longueur.`
+          : kind === "letter" ? "Le signal est prêt. À vous de jouer !" : `${size} lettres — écoutez bien les espaces.`;
+        setFeedback("#listen-feedback", "", "");
+      }
+
+      function newSendRound() {
+        if (sendTimer !== null) window.clearTimeout(sendTimer);
+        sendTimer = null;
+        clearSendVerifyTimer();
+        cancelPaddle();
+        sendPulses = [];
+        lastPulseEndedAt = null;
+        const size = sendKind === "letter" ? 1 : Number($("#send-word-length").value);
+        const next = sendKind === "letter" ? randomLetter("send") : randomWord(size, "send", sendTarget);
+        sendTarget = next;
+        $("#send-prompt").textContent = next;
+        $("#send-code").textContent = "";
+        $("#send-code").classList.add("hidden");
+        $("#send-hint").textContent = !next
+          ? `Aucun mot de ${size} lettres ne correspond au répertoire. Ajoutez des lettres ou changez la longueur.`
+          : "Une nouvelle cible est tirée dans votre répertoire.";
+        renderMorse();
+        renderTiming();
+        setFeedback("#send-feedback", "", "");
+      }
+
+      function getAudioContext() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error("La lecture audio n'est pas prise en charge par ce navigateur.");
+        if (!audioContext) audioContext = new AudioContextClass();
+        return audioContext;
+      }
+
+      async function playMorse(text) {
+        if (!text) return;
+        const context = getAudioContext();
+        if (context.state === "suspended") await context.resume();
+        const unit = 1.2 / listenSpeed;
+        let time = context.currentTime + 0.04;
+        for (const letter of text) {
+          const code = MORSE[letter];
+          for (const mark of code) {
+            const duration = mark === "." ? unit : unit * 3;
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.value = tone;
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(0.16, time + 0.008);
+            gain.gain.setValueAtTime(0.16, time + duration - 0.008);
+            gain.gain.linearRampToValueAtTime(0, time + duration);
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start(time);
+            oscillator.stop(time + duration);
+            time += duration + unit;
+          }
+          time += unit * 2;
+        }
+      }
+
+      let sendPulses = [];
+      let explorePulses = [];
+      let exploreLastPulseEndedAt = null;
+
+      function getInputPulses(mode) {
+        return mode === "explore" ? explorePulses : sendPulses;
+      }
+
+      function setInputPulses(mode, pulses) {
+        if (mode === "explore") explorePulses = pulses;
+        else sendPulses = pulses;
+      }
+
+      function getLastPulseEndedAt(mode) {
+        return mode === "explore" ? exploreLastPulseEndedAt : lastPulseEndedAt;
+      }
+
+      function setLastPulseEndedAt(mode, time) {
+        if (mode === "explore") exploreLastPulseEndedAt = time;
+        else lastPulseEndedAt = time;
+      }
+
+      function getPaddleButton(mode) {
+        return mode === "explore" ? $("#explore-paddle") : $("#morse-paddle");
+      }
+
+      function renderMorse(mode = "send") {
+        const display = mode === "explore" ? $("#explore-morse-display") : $("#morse-display");
+        const code = pulsesToCode(getInputPulses(mode));
+        display.textContent = code ? code.replace(/\./g, "·").replace(/-/g, "—").replace(/\//g, " / ") : "Votre code apparaîtra ici";
+        display.classList.toggle("empty", !code);
+      }
+
+      function pulsesToCode(pulses) {
+        return pulses.map((pulse, index) => {
+          const separator = index === 0 ? "" : pulse.gapKind === "word" ? " / " : pulse.gapKind === "letter" ? " " : "";
+          return `${separator}${pulse.mark}`;
+        }).join("");
+      }
+
+      function renderTiming(mode = "send") {
+        const visual = mode === "explore" ? $("#explore-timing-visual") : $("#timing-visual");
+        const storedPulses = getInputPulses(mode);
+        const hasPreview = paddleDownAt !== null && activePaddleMode === mode;
+        visual.replaceChildren();
+        if (!storedPulses.length && !hasPreview) {
+          setPaddleTimingStatus(null, mode);
+          const empty = document.createElement("span");
+          empty.className = "timing-empty";
+          empty.textContent = "La chronologie dit / dah / espaces apparaîtra ici.";
+          visual.append(empty);
+          return;
+        }
+        const expectedSignals = [];
+        for (const character of mode === "send" ? sendTarget : "") {
+          for (const [signalIndex, mark] of [...MORSE[character]].entries()) {
+            expectedSignals.push({
+              durationUnits: mark === "." ? 1 : 3,
+              gapBeforeUnits: expectedSignals.length === 0 ? 0 : signalIndex === 0 ? 3 : 1
+            });
+          }
+        }
+        const pulses = [...storedPulses];
+        if (hasPreview) {
+          const duration = Math.max(0, performance.now() - paddleDownAt);
+          pulses.push({ mark: duration >= paddleUnit * 2.4 ? "-" : ".", duration, gap: paddleGap, gapKind: paddleGapKind, unit: paddleUnit, preview: true });
+        }
+        for (let index = 0; index < pulses.length; index += 1) {
+          const pulse = pulses[index];
+          const unit = pulse.unit || 1200 / sendSpeed;
+          const expectedSignal = expectedSignals[index];
+          const idealDuration = (expectedSignal ? expectedSignal.durationUnits : pulse.mark === "." ? 1 : 3) * unit;
+          const pulseTiming = getTimingStatus(pulse.duration, idealDuration);
+          if (index === pulses.length - 1) setPaddleTimingStatus(pulseTiming, mode);
+          if (index > 0) {
+            const gap = document.createElement("span");
+            gap.className = "timing-gap";
+            const idealGapUnits = expectedSignal && expectedSignal.gapBeforeUnits
+              ? expectedSignal.gapBeforeUnits
+              : pulse.gapKind === "word" ? 7 : pulse.gapKind === "letter" ? 3 : 1;
+            const gapTiming = getTimingStatus(pulse.gap, idealGapUnits * unit);
+            gap.classList.add(`is-${gapTiming}`);
+            gap.style.minWidth = `${Math.max(14, Math.min(98, pulse.gap / unit * 14))}px`;
+            const gapName = pulse.gapKind === "word" ? "//" : pulse.gapKind === "letter" ? "espace lettre" : "/";
+            gap.textContent = `${gapName} · ${Math.round(pulse.gap)}ms (${(pulse.gap / unit).toFixed(1)}u)`;
+            gap.title = `Espace ${gapTiming === "slow" ? "trop lent" : gapTiming === "fast" ? "trop rapide" : "conforme"}`;
+            visual.append(gap);
+          }
+          const group = document.createElement("span");
+          group.className = `timing-pulse is-${pulseTiming}`;
+          group.title = `Signal ${pulseTiming === "slow" ? "trop lent" : pulseTiming === "fast" ? "trop rapide" : "conforme"}`;
+          const bar = document.createElement("i");
+          bar.style.width = `${Math.max(12, Math.min(126, pulse.duration / unit * 14))}px`;
+          if (pulse.preview) bar.style.opacity = "0.65";
+          const label = document.createElement("span");
+          label.textContent = pulse.mark === "." ? "DIT" : "DAH";
+          const duration = document.createElement("small");
+          duration.textContent = `${Math.round(pulse.duration)} ms`;
+          group.append(bar, label, duration);
+          visual.append(group);
+        }
+        visual.scrollLeft = visual.scrollWidth;
+      }
+
+      function getTimingStatus(measured, expected) {
+        const ratio = measured / expected;
+        const tolerance = timingTolerancePercent / 100;
+        if (ratio > 1 + tolerance) return "slow";
+        if (ratio < 1 - tolerance) return "fast";
+        return "on-pace";
+      }
+
+      function setPaddleTimingStatus(status, mode = "send") {
+        const button = getPaddleButton(mode);
+        button.classList.remove("is-slow", "is-fast", "is-on-pace");
+        if (paddleTimingColorEnabled && status) button.classList.add(`is-${status}`);
+      }
+
+      function updateTimingReference() {
+        const unit = 1200 / sendSpeed;
+        const duration = (units) => Math.round(unit * units);
+        const reference = `Envoi à ${sendSpeed} WPM — unité ≈ ${duration(1)} ms : dit ≈ ${duration(1)} ms · dah ≈ ${duration(3)} ms · espace entre signaux ≈ ${duration(1)} ms · entre lettres ≈ ${duration(3)} ms · entre mots ≈ ${duration(7)} ms.`;
+        $("#timing-reference").textContent = reference;
+        $("#explore-timing-reference").textContent = reference;
+      }
+
+      function recordSendAttempt(expected, pulses, timingPrecision, timingWpm, timingValid) {
+        const actualCodes = [];
+        const timingErrors = new Set(timingValid ? [] : expected.split("").map((_, index) => index));
+        let currentCode = "";
+        for (const pulse of pulses) {
+          if (currentCode && pulse.gapKind !== "signal") {
+            actualCodes.push(currentCode);
+            currentCode = "";
+            if (pulse.gapKind === "word") timingErrors.add(actualCodes.length);
+          }
+          currentCode += pulse.mark;
+        }
+        if (currentCode) actualCodes.push(currentCode);
+        recordAttempt("send", expected, actualCodes, timingErrors, timingPrecision, timingWpm);
+      }
+
+      function calculateTimingPrecision(target, pulses) {
+        const expected = [];
+        for (const [characterIndex, character] of [...target].entries()) {
+          for (const [signalIndex, mark] of [...MORSE[character]].entries()) {
+            const gapBeforeUnits = expected.length === 0 ? 0 : signalIndex === 0 ? 3 : 1;
+            expected.push({ mark, gapBeforeUnits, durationUnits: mark === "." ? 1 : 3 });
+          }
+        }
+
+        const durationSlots = Math.max(expected.length, pulses.length);
+        const gapSlots = Math.max(0, durationSlots - 1);
+        let totalScore = 0;
+        let measuredDuration = 0;
+        let idealDurationUnits = 0;
+        let measuredGaps = 0;
+        let idealGapUnits = 0;
+        for (let index = 0; index < durationSlots; index += 1) {
+          const pulse = pulses[index];
+          const targetSignal = expected[index];
+          if (!pulse) continue;
+          const durationUnits = targetSignal ? targetSignal.durationUnits : pulse.mark === "." ? 1 : 3;
+          const unit = pulse.unit || 1200 / sendSpeed;
+          const idealDuration = durationUnits * unit;
+          if (targetSignal) {
+            totalScore += Math.max(0, 1 - Math.abs(pulse.duration - idealDuration) / idealDuration);
+            measuredDuration += pulse.duration;
+            idealDurationUnits += durationUnits;
+          }
+        }
+        for (let index = 1; index <= gapSlots; index += 1) {
+          const pulse = pulses[index];
+          const targetSignal = expected[index];
+          if (!pulse || !targetSignal || !targetSignal.gapBeforeUnits) continue;
+          const unit = pulse.unit || 1200 / sendSpeed;
+          const idealGap = targetSignal.gapBeforeUnits * unit;
+          totalScore += Math.max(0, 1 - Math.abs(pulse.gap - idealGap) / idealGap);
+          measuredGaps += pulse.gap;
+          idealGapUnits += targetSignal.gapBeforeUnits;
+        }
+        const measuredSlots = durationSlots + gapSlots;
+        const unitEstimate = idealDurationUnits + idealGapUnits > 0
+          ? (measuredDuration + measuredGaps) / (idealDurationUnits + idealGapUnits)
+          : null;
+        const measuredWpm = unitEstimate && unitEstimate > 0 ? 1200 / unitEstimate : 0;
+        return {
+          precision: measuredSlots ? Math.round((totalScore / measuredSlots) * 100) : 0,
+          wpm: Math.round(measuredWpm * 10) / 10
+        };
+      }
+
+      function getPaceLabel(measuredWpm) {
+        const difference = measuredWpm - sendSpeed;
+        const tolerance = sendSpeed * timingTolerancePercent / 100;
+        if (difference < -tolerance) return "Trop lent";
+        if (difference > tolerance) return "Trop rapide";
+        return "Rythme conforme";
+      }
+
+      function revealListenAnswer() {
+        if (!listenAnswer) return;
+        $("#listen-reveal").textContent = listenAnswer;
+        $("#listen-reveal").setAttribute("aria-label", `Réponse : ${listenAnswer}`);
+        const code = formatMorseAnswer(listenAnswer);
+        $("#listen-code").textContent = `Morse : ${code}`;
+        $("#listen-code").classList.remove("hidden");
+        setFeedback("#listen-feedback", `La réponse était ${listenAnswer}.`, "");
+      }
+
+      function formatMorseAnswer(text) {
+        return [...text].map((character) => MORSE[character].replace(/\./g, "·").replace(/-/g, "—")).join(" / ");
+      }
+
+      function renderMorseCharacterTable() {
+        const grid = $("#morse-character-grid");
+        grid.replaceChildren();
+        for (const character of KOCH_ALPHABET) {
+          const code = MORSE[character];
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "morse-character";
+          button.setAttribute("aria-label", `${character}, code Morse ${code.replace(/\./g, "dit ").replace(/-/g, "dah ")}`);
+          const symbol = document.createElement("strong");
+          symbol.textContent = character;
+          const morse = document.createElement("span");
+          morse.className = "morse-character-code";
+          for (const mark of code) {
+            const element = document.createElement("span");
+            element.setAttribute("aria-hidden", "true");
+            element.textContent = mark === "." ? "·" : "—";
+            morse.append(element);
+          }
+          button.append(symbol, morse);
+          button.addEventListener("click", async () => {
+            try {
+              await playMorse(character);
+              setFeedback("#explore-listen-feedback", `Lecture du caractère ${character}.`, "");
+            } catch (error) {
+              setFeedback("#explore-listen-feedback", error.message, "bad");
+            }
+          });
+          grid.append(button);
+        }
+      }
+
+      function decodePulses(pulses) {
+        const words = [];
+        let letters = [];
+        let code = "";
+        for (const [index, pulse] of pulses.entries()) {
+          if (index > 0 && pulse.gapKind !== "signal") {
+            letters.push(MORSE_TO_CHARACTER[code] || "�");
+            code = "";
+            if (pulse.gapKind === "word") {
+              words.push(letters.join(""));
+              letters = [];
+            }
+          }
+          code += pulse.mark;
+        }
+        if (code) letters.push(MORSE_TO_CHARACTER[code] || "�");
+        if (letters.length) words.push(letters.join(""));
+        return words.join(" ");
+      }
+
+      function calculateFreeTimingPrecision(pulses) {
+        let totalScore = 0;
+        let measuredDuration = 0;
+        let measuredGaps = 0;
+        let idealDurationUnits = 0;
+        let idealGapUnits = 0;
+        let slots = 0;
+        for (const [index, pulse] of pulses.entries()) {
+          const unit = pulse.unit || 1200 / sendSpeed;
+          const durationUnits = pulse.mark === "." ? 1 : 3;
+          const idealDuration = durationUnits * unit;
+          totalScore += Math.max(0, 1 - Math.abs(pulse.duration - idealDuration) / idealDuration);
+          measuredDuration += pulse.duration;
+          idealDurationUnits += durationUnits;
+          slots += 1;
+          if (index > 0) {
+            const gapUnits = pulse.gapKind === "word" ? 7 : pulse.gapKind === "letter" ? 3 : 1;
+            const idealGap = gapUnits * unit;
+            totalScore += Math.max(0, 1 - Math.abs(pulse.gap - idealGap) / idealGap);
+            measuredGaps += pulse.gap;
+            idealGapUnits += gapUnits;
+            slots += 1;
+          }
+        }
+        const idealUnits = idealDurationUnits + idealGapUnits;
+        const measuredUnit = idealUnits ? (measuredDuration + measuredGaps) / idealUnits : 0;
+        return {
+          precision: slots ? Math.round(totalScore / slots * 100) : 0,
+          wpm: measuredUnit > 0 ? Math.round(1200 / measuredUnit * 10) / 10 : 0
+        };
+      }
+
+      function renderExploreInterpretation() {
+        if (!explorePulses.length) {
+          $("#explore-decoded").textContent = "Aucun signal";
+          $("#explore-precision").textContent = "—";
+          $("#explore-wpm").textContent = "—";
+          $("#explore-pace").textContent = "En attente";
+          return;
+        }
+        const decoded = decodePulses(explorePulses);
+        const timing = calculateFreeTimingPrecision(explorePulses);
+        $("#explore-decoded").textContent = decoded;
+        $("#explore-precision").textContent = `${timing.precision} %`;
+        $("#explore-wpm").textContent = timing.wpm.toFixed(1);
+        $("#explore-pace").textContent = getPaceLabel(timing.wpm);
+      }
+
+      function interpretExploreInput() {
+        if (!explorePulses.length) {
+          setFeedback("#explore-feedback", "Envoyez au moins un signal avant de l'interpréter.", "bad");
+          return;
+        }
+        renderExploreInterpretation();
+        const decoded = decodePulses(explorePulses);
+        const hasUnknownCode = decoded.includes("�");
+        setFeedback(
+          "#explore-feedback",
+          hasUnknownCode ? `Code Morse non reconnu : ${decoded}.` : `Interprétation : ${decoded}.`,
+          hasUnknownCode ? "bad" : "good"
+        );
+      }
+
+      function revealSendAnswer() {
+        if (!sendTarget) return;
+        $("#send-code").textContent = `Morse : ${formatMorseAnswer(sendTarget)}`;
+        $("#send-code").classList.remove("hidden");
+      }
+
+      function checkListenAnswer() {
+        if (listenResolved || !listenAnswer) return;
+        const answer = $("#listen-answer").value.trim().toUpperCase();
+        if (answer.length !== listenAnswer.length) {
+          setFeedback("#listen-feedback", `Saisissez ${listenAnswer.length === 1 ? "la lettre" : `les ${listenAnswer.length} lettres`} avant de valider.`, "bad");
+          return;
+        }
+        listenTotal += 1;
+        recordAttempt("listen", listenAnswer, [...answer].map((letter) => MORSE[letter] || ""));
+        if (answer === listenAnswer) {
+          listenRight += 1;
+          listenResolved = true;
+          setFeedback("#listen-feedback", "Exact ! Nouveau signal en préparation…", "good");
+          updateScores();
+          try {
+            const context = getAudioContext();
+            if (context.state === "suspended") {
+              context.resume().catch((error) => setFeedback("#listen-feedback", error.message, "bad"));
+            }
+          } catch (error) {
+            setFeedback("#listen-feedback", error.message, "bad");
+          }
+          listenTimer = window.setTimeout(async () => {
+            newListenRound();
+            try {
+              await playMorse(listenAnswer);
+            } catch (error) {
+              setFeedback("#listen-feedback", error.message, "bad");
+            }
+          }, 450);
+        } else {
+          revealListenAnswer();
+          setFeedback("#listen-feedback", `Pas tout à fait. La réponse était ${listenAnswer} : ${[...listenAnswer].map((character) => MORSE[character].replace(/\./g, "·").replace(/-/g, "—")).join(" / ")}. Réessayez.`, "bad");
+          $("#listen-answer").value = "";
+          updateScores();
+        }
+      }
+
+      $("#tab-listen").addEventListener("click", () => switchTab("listen"));
+      $("#tab-send").addEventListener("click", () => switchTab("send"));
+      $("#tab-explore").addEventListener("click", () => switchTab("explore"));
+      function switchTab(name) {
+        if (paddleDownAt !== null) finishPaddle();
+        for (const tab of ["listen", "send", "explore"]) {
+          const active = name === tab;
+          $(`#tab-${tab}`).setAttribute("aria-selected", String(active));
+          $(`#panel-${tab}`).classList.toggle("hidden", !active);
+        }
+        if (name === "listen" && !listenAnswer) newListenRound();
+        if (name === "send" && !sendTarget) newSendRound();
+      }
+
+      document.querySelectorAll("[data-kind]").forEach((button) => {
+        button.addEventListener("click", () => {
+          kind = button.dataset.kind;
+          document.querySelectorAll("[data-kind]").forEach((item) => {
+            const active = item === button;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-pressed", String(active));
+          });
+          $("#length-control").classList.toggle("hidden", kind !== "word");
+          $("#new-listen-label").textContent = kind === "word" ? "Nouveau mot" : "Nouvelle lettre";
+          newListenRound();
+        });
+      });
+      $("#word-length").addEventListener("change", newListenRound);
+      $("#new-listen").addEventListener("click", newListenRound);
+      $("#help-answer").addEventListener("click", revealListenAnswer);
+      $("#play-signal").addEventListener("click", async () => {
+        try {
+          await playMorse(listenAnswer);
+        } catch (error) {
+          setFeedback("#listen-feedback", error.message, "bad");
+        }
+      });
+      $("#listen-answer").addEventListener("input", () => {
+        const input = $("#listen-answer");
+        const sanitized = [...input.value.toUpperCase()]
+          .filter((character) => Object.hasOwn(MORSE, character))
+          .slice(0, listenAnswer.length)
+          .join("");
+        if (input.value !== sanitized) input.value = sanitized;
+        if (sanitized.length === listenAnswer.length) checkListenAnswer();
+      });
+      $("#listen-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        checkListenAnswer();
+      });
+
+      function startPaddle(mode) {
+        if (paddleDownAt !== null || (mode === "send" && !sendTarget)) return;
+        if (mode === "send") clearSendVerifyTimer();
+        activePaddleMode = mode;
+        paddleDownAt = performance.now();
+        paddleUnit = 1200 / sendSpeed;
+        const pulses = getInputPulses(mode);
+        const lastEndedAt = getLastPulseEndedAt(mode);
+        paddleGap = pulses.length && lastEndedAt !== null ? Math.max(0, paddleDownAt - lastEndedAt) : 0;
+        paddleGapKind = !pulses.length ? "signal" : paddleGap >= paddleUnit * 7 ? "word" : paddleGap >= paddleUnit * 3 ? "letter" : "signal";
+        getPaddleButton(mode).classList.add("pressed", "beeping");
+        timingInterval = window.setInterval(() => renderTiming(mode), 40);
+        renderTiming(mode);
+        startSidestone();
+      }
+
+      async function startSidestone() {
+        try {
+          const context = getAudioContext();
+          if (context.state === "suspended") await context.resume();
+          if (paddleDownAt === null) return;
+          activeOscillator = context.createOscillator();
+          activeGain = context.createGain();
+          activeOscillator.type = "sine";
+          activeOscillator.frequency.value = tone;
+          activeGain.gain.setValueAtTime(0, context.currentTime);
+          activeGain.gain.linearRampToValueAtTime(0.13, context.currentTime + 0.008);
+          activeOscillator.connect(activeGain);
+          activeGain.connect(context.destination);
+          activeOscillator.start();
+        } catch (error) {
+          setFeedback(activePaddleMode === "explore" ? "#explore-feedback" : "#send-feedback", error.message, "bad");
+        }
+      }
+
+      function stopSidestone() {
+        if (activeOscillator && activeGain && audioContext) {
+          const now = audioContext.currentTime;
+          activeGain.gain.cancelScheduledValues(now);
+          activeGain.gain.setTargetAtTime(0, now, 0.008);
+          activeOscillator.stop(now + 0.04);
+          activeOscillator = null;
+          activeGain = null;
+        }
+      }
+
+      function cancelPaddle(mode = activePaddleMode || "send") {
+        paddleDownAt = null;
+        const button = getPaddleButton(mode);
+        button.classList.remove("pressed", "beeping", "is-slow", "is-fast", "is-on-pace");
+        activePaddleMode = null;
+        stopSidestone();
+        if (timingInterval !== null) window.clearInterval(timingInterval);
+        timingInterval = null;
+      }
+
+      function clearSendVerifyTimer() {
+        if (sendVerifyTimer !== null) window.clearTimeout(sendVerifyTimer);
+        sendVerifyTimer = null;
+      }
+
+      function scheduleSendVerification() {
+        clearSendVerifyTimer();
+        sendVerifyTimer = window.setTimeout(() => {
+          sendVerifyTimer = null;
+          checkSendAnswer();
+        }, sendVerifyDelay * 1000);
+      }
+
+      function finishPaddle() {
+        if (paddleDownAt === null) return;
+        const mode = activePaddleMode || "send";
+        const duration = performance.now() - paddleDownAt;
+        paddleDownAt = null;
+        getPaddleButton(mode).classList.remove("pressed", "beeping");
+        stopSidestone();
+        if (timingInterval !== null) window.clearInterval(timingInterval);
+        timingInterval = null;
+        const unit = paddleUnit;
+        const endedAt = performance.now();
+        const pulses = getInputPulses(mode);
+        pulses.push({ mark: duration >= unit * 2.4 ? "-" : ".", duration, gap: paddleGap, gapKind: paddleGapKind, unit, endedAt });
+        setInputPulses(mode, pulses);
+        setLastPulseEndedAt(mode, endedAt);
+        renderMorse(mode);
+        renderTiming(mode);
+        activePaddleMode = null;
+        if (mode === "send") {
+          setFeedback("#send-feedback", "", "");
+          scheduleSendVerification();
+        } else {
+          renderExploreInterpretation();
+          setFeedback("#explore-feedback", "", "");
+        }
+      }
+      for (const mode of ["send", "explore"]) {
+        const button = getPaddleButton(mode);
+        button.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          button.setPointerCapture(event.pointerId);
+          startPaddle(mode);
+        });
+        button.addEventListener("pointerup", finishPaddle);
+        button.addEventListener("pointercancel", finishPaddle);
+      }
+      $("#undo-signal").addEventListener("click", () => {
+        cancelPaddle();
+        clearSendVerifyTimer();
+        sendPulses = [];
+        lastPulseEndedAt = null;
+        renderMorse();
+        renderTiming();
+        setFeedback("#send-feedback", "", "");
+      });
+      $("#check-signal").addEventListener("click", checkSendAnswer);
+      $("#new-prompt").addEventListener("click", newSendRound);
+      $("#help-send").addEventListener("click", revealSendAnswer);
+      $("#explore-interpret").addEventListener("click", interpretExploreInput);
+      $("#explore-clear").addEventListener("click", () => {
+        cancelPaddle("explore");
+        explorePulses = [];
+        exploreLastPulseEndedAt = null;
+        renderMorse("explore");
+        renderTiming("explore");
+        renderExploreInterpretation();
+        setFeedback("#explore-feedback", "", "");
+      });
+
+      $("#listen-speed-setting").addEventListener("input", (event) => {
+        listenSpeed = Number(event.target.value);
+        $("#listen-speed-value").value = String(listenSpeed);
+        $("#listen-speed-value").textContent = String(listenSpeed);
+        savePracticeData();
+      });
+      $("#send-speed-setting").addEventListener("input", (event) => {
+        sendSpeed = Number(event.target.value);
+        $("#send-speed-value").value = String(sendSpeed);
+        $("#send-speed-value").textContent = String(sendSpeed);
+        updateTimingReference();
+        savePracticeData();
+      });
+      $("#tone-setting").addEventListener("input", (event) => {
+        tone = Number(event.target.value);
+        $("#tone-value").value = String(tone);
+        $("#tone-value").textContent = String(tone);
+        savePracticeData();
+      });
+      $("#send-delay-setting").addEventListener("input", (event) => {
+        sendVerifyDelay = Number(event.target.value);
+        $("#send-delay-value").value = String(sendVerifyDelay);
+        $("#send-delay-value").textContent = String(sendVerifyDelay);
+        if (sendPulses.length) scheduleSendVerification();
+        savePracticeData();
+      });
+      $("#timing-threshold-setting").addEventListener("input", (event) => {
+        minimumTimingPrecision = Number(event.target.value);
+        $("#timing-threshold-value").value = String(minimumTimingPrecision);
+        $("#timing-threshold-value").textContent = String(minimumTimingPrecision);
+        savePracticeData();
+      });
+      $("#paddle-timing-color-setting").addEventListener("change", (event) => {
+        paddleTimingColorEnabled = event.target.checked;
+        renderTiming();
+        renderTiming("explore");
+        savePracticeData();
+      });
+      $("#timing-tolerance-setting").addEventListener("input", (event) => {
+        timingTolerancePercent = Number(event.target.value);
+        $("#timing-tolerance-value").value = String(timingTolerancePercent);
+        $("#timing-tolerance-value").textContent = String(timingTolerancePercent);
+        renderTiming();
+        renderTiming("explore");
+        savePracticeData();
+      });
+
+      $("#repertoire-mode").addEventListener("change", (event) => {
+        repertoireMode = event.target.value;
+        updateActiveLetters();
+        savePracticeData();
+        newListenRound();
+        newSendRound();
+      });
+      $("#character-count").addEventListener("input", (event) => {
+        characterCount = Number(event.target.value);
+        $("#character-count-value").value = String(characterCount);
+        $("#character-count-value").textContent = String(characterCount);
+        updateActiveLetters();
+        savePracticeData();
+        newListenRound();
+        newSendRound();
+      });
+      $("#custom-letters").addEventListener("input", (event) => {
+        customLetters = normalizeCharacters(event.target.value);
+        renderLetterPicker();
+        updateActiveLetters();
+        savePracticeData();
+        newListenRound();
+        newSendRound();
+      });
+      $("#select-all-characters").addEventListener("click", selectAllCharacters);
+      document.querySelectorAll("[data-send-kind]").forEach((button) => {
+        button.addEventListener("click", () => {
+          sendKind = button.dataset.sendKind;
+          document.querySelectorAll("[data-send-kind]").forEach((item) => {
+            const active = item === button;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-pressed", String(active));
+          });
+          $("#send-length-control").classList.toggle("hidden", sendKind !== "word");
+          $("#send-hint").textContent = sendKind === "word"
+            ? "Les lettres d'un même mot sont séparées par un silence Morse de 3 unités."
+            : "Une nouvelle cible est tirée dans votre répertoire.";
+          newSendRound();
+        });
+      });
+      $("#send-word-length").addEventListener("change", newSendRound);
+      $("#reset-statistics").addEventListener("click", resetStatistics);
+
+      function checkSendAnswer() {
+        clearSendVerifyTimer();
+        if (!sendPulses.length) {
+          setFeedback("#send-feedback", "Ajoutez un point ou un trait avant de vérifier.", "bad");
+          return;
+        }
+        if (!sendTarget) {
+          setFeedback("#send-feedback", "Aucun caractère disponible : vérifiez votre répertoire dans les options.", "bad");
+          return;
+        }
+        const expected = sendTarget.split("").map((letter) => MORSE[letter]).join(" ");
+        const actual = pulsesToCode(sendPulses);
+        const timing = calculateTimingPrecision(sendTarget, sendPulses);
+        const timingValid = timing.precision >= minimumTimingPrecision;
+        const paceLabel = getPaceLabel(timing.wpm);
+        $("#timing-precision").textContent = `Précision : ${timing.precision} % · vitesse saisie : ${timing.wpm.toFixed(1)} WPM (${paceLabel}) · cible : ${sendSpeed} WPM.`;
+        sendTotal += 1;
+        recordSendAttempt(sendTarget, sendPulses, timing.precision, timing.wpm, timingValid);
+        if (actual === expected && timingValid) {
+          sendRight += 1;
+          updateScores();
+          setFeedback("#send-feedback", `Bien joué, bon signal et précision de ${timing.precision} %.`, "good");
+          sendTimer = window.setTimeout(newSendRound, 700);
+        } else if (actual === expected) {
+          updateScores();
+          setFeedback("#send-feedback", `Le code est bon, mais la précision (${timing.precision} %) est inférieure au minimum de ${minimumTimingPrecision} %. Vitesse saisie : ${timing.wpm.toFixed(1)} WPM (${paceLabel}).`, "bad");
+        } else {
+          updateScores();
+          setFeedback("#send-feedback", `Code incorrect (${actual || "—"}) · précision : ${timing.precision} %. Vitesse saisie : ${timing.wpm.toFixed(1)} WPM (${paceLabel}). Réessayez.`, "bad");
+        }
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const focused = document.activeElement;
+        const focusedButton = focused && focused.tagName === "BUTTON" && focused.id !== "morse-paddle" && focused.id !== "explore-paddle";
+        const typing = (focused && ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName))
+          || focusedButton
+          || (focused && focused.closest("#morse-character-grid"));
+        if (!$("#panel-listen").classList.contains("hidden")) {
+          if (event.code === "Space") {
+            event.preventDefault();
+            if (!event.repeat) {
+              playMorse(listenAnswer).catch((error) => setFeedback("#listen-feedback", error.message, "bad"));
+            }
+          } else if (event.key === "ArrowRight" && !event.repeat && !typing) {
+            event.preventDefault();
+            newListenRound();
+          }
+          return;
+        }
+        const mode = $("#panel-explore").classList.contains("hidden") ? "send" : "explore";
+        if (event.code === "Space") {
+          if (!typing) {
+            event.preventDefault();
+            if (!event.repeat) startPaddle(mode);
+          }
+        } else if (event.key === "Backspace" && !typing) {
+          event.preventDefault();
+          const pulses = getInputPulses(mode);
+          pulses.pop();
+          setInputPulses(mode, pulses);
+          setLastPulseEndedAt(mode, pulses.length ? performance.now() : null);
+          renderMorse(mode);
+          renderTiming(mode);
+          if (mode === "explore") renderExploreInterpretation();
+        } else if (event.key === "Enter" && !typing) {
+          event.preventDefault();
+          if (mode === "explore") interpretExploreInput();
+          else checkSendAnswer();
+        }
+      });
+      document.addEventListener("keyup", (event) => {
+        if (event.code === "Space" && (!$("#panel-send").classList.contains("hidden") || !$("#panel-explore").classList.contains("hidden"))) {
+          event.preventDefault();
+          finishPaddle();
+        }
+      });
+      window.addEventListener("blur", finishPaddle);
+
+      loadPracticeData();
+      renderMorseCharacterTable();
+      updateTimingReference();
+      newListenRound();
+      newSendRound();
+      renderExploreInterpretation();
+    })();
+  </script>
+</body>
+</html>

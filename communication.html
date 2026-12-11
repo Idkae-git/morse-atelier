@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>Morse — station en direct</title>
+  <link rel="stylesheet" href="communication.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topline">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / STATION</span></a>
+      <div class="connection"><i id="connection-light"></i><span id="connection-status">Connexion…</span></div>
+      <dl class="header-stats">
+        <div><dt>Indicatif</dt><dd id="header-callsign">—</dd></div>
+        <div><dt>RTT</dt><dd><span id="rtt">—</span> ms</dd></div>
+        <div><dt>Stations</dt><dd id="station-count">0</dd></div>
+      </dl>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">Radiotélégraphie temps réel · half-duplex</p>
+      <h1>Le canal est à vous.</h1>
+      <p>Le navigateur ne transmet que les appuis et relâchements du KEY. Le serveur interprète le Morse pour toutes les stations.</p>
+    </section>
+
+    <div class="alert hidden" id="alert" role="alert"></div>
+    <button class="audio-unlock hidden" id="audio-unlock" type="button">Activer la réception audio</button>
+
+    <section class="console-grid">
+      <aside class="panel channels-panel">
+        <div class="panel-head"><div><span class="overline">Fréquences</span><h2>Canaux</h2></div><span class="channel-state" id="channel-state">Hors canal</span></div>
+
+        <form class="station-form" id="station-form">
+          <label for="callsign">Indicatif ou pseudonyme</label>
+          <div class="inline"><input id="callsign" maxlength="16" autocomplete="nickname" placeholder="F4ABC" required><button type="submit">Entrer</button></div>
+        </form>
+
+        <div class="channel-list" id="channel-list" aria-live="polite"></div>
+        <label for="private-join-code">Code pour rejoindre un canal privé</label>
+        <input id="private-join-code" type="password" maxlength="32" autocomplete="off" placeholder="Code privé">
+
+        <details>
+          <summary>Créer un canal</summary>
+          <form class="create-form" id="channel-create-form">
+            <label for="channel-name">Nom</label><input id="channel-name" maxlength="24" required placeholder="Atelier du soir">
+            <label class="check"><input id="channel-private" type="checkbox"> Canal privé</label>
+            <label for="channel-code">Code privé</label><input id="channel-code" type="password" minlength="4" maxlength="32" disabled autocomplete="new-password">
+            <button type="submit">Créer et rejoindre</button>
+          </form>
+        </details>
+
+        <div class="stations"><h3>Stations présentes</h3><ul id="station-list"><li class="muted">Aucune station</li></ul></div>
+      </aside>
+
+      <div class="main-stack">
+        <section class="panel receiver">
+          <div class="panel-head">
+            <div><span class="overline">Réception</span><h2><i class="activity rx" id="rx-light"></i> RX <span id="rx-callsign">En attente</span></h2></div>
+            <label class="listen-only"><input id="real-listening" type="checkbox"> Écoute réelle</label>
+          </div>
+          <div class="timeline" id="timeline" aria-label="Chronologie des impulsions"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+          <div class="decode-grid" id="decoded-area">
+            <div><span class="overline">Morse serveur</span><output id="decoded-morse">—</output></div>
+            <div><span class="overline">Texte serveur</span><output id="decoded-text">—</output></div>
+          </div>
+          <p class="metrics"><span id="precision">Précision —</span><span id="effective-wpm">Vitesse —</span></p>
+        </section>
+
+        <section class="panel transmitter">
+          <div class="panel-head">
+            <div><span class="overline">Émission</span><h2><i class="activity tx" id="tx-light"></i> TX</h2></div>
+            <strong id="busy-label">Canal indisponible</strong>
+          </div>
+          <button class="key" id="key" type="button" disabled><span>KEY</span><small>ESPACE · SOURIS · TACTILE</small></button>
+          <p class="key-note">Aucun texte n’est envoyé. Le WPM est verrouillé dès le premier appui et jusqu’à la libération du canal.</p>
+        </section>
+      </div>
+
+      <aside class="panel settings-panel">
+        <div class="panel-head"><div><span class="overline">Console</span><h2>Réglages</h2></div></div>
+        <label for="wpm">Vitesse d’émission <output id="wpm-value">12</output> WPM</label><input id="wpm" type="range" min="5" max="40" value="12">
+        <label for="tone">Tonalité <output id="tone-value">600</output> Hz</label><input id="tone" type="range" min="300" max="1000" step="10" value="600">
+        <label for="volume">Volume <output id="volume-value">35</output> %</label><input id="volume" type="range" min="0" max="100" value="35">
+        <label for="jitter">Tampon audio <output id="jitter-value">90</output> ms</label><input id="jitter" type="range" min="30" max="250" step="10" value="90">
+        <label class="check"><input id="sound-enabled" type="checkbox" checked> Son activé</label>
+      </aside>
+    </section>
+
+    <section class="panel log-panel">
+      <div class="panel-head"><div><span class="overline">Trafic</span><h2>Journal des transmissions</h2></div><button class="quiet" id="clear-log" type="button">Effacer</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Heure</th><th>Station</th><th>Morse</th><th>Décodage</th><th>Mesures</th></tr></thead><tbody id="log-body"><tr id="empty-log"><td colspan="5" class="muted">Aucune transmission reçue.</td></tr></tbody></table></div>
+    </section>
+    <p class="footer-note">HTTPS est requis en production. En réseau local, ouvrez cette page depuis l’adresse du serveur sur chaque appareil.</p>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="communication.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+# MORSE / ATELIER
+
+Application sans framework réunissant l'atelier d'entraînement Morse hors ligne existant et une station multijoueur half-duplex en temps réel.
+
+## Démarrage
+
+Node.js 20 ou plus récent est requis (Node.js 24 LTS est utilisé par le `Dockerfile`).
+
+```bash
+npm install
+npm run dev
+```
+
+Ouvrir <http://localhost:3000>. La station réseau se trouve sur <http://localhost:3000/communication.html>.
+
+Autres commandes :
+
+```bash
+npm start     # serveur sans surveillance des fichiers
+npm test      # tests unitaires et intégration Socket.IO
+```
+
+L'atelier `index.html` reste utilisable directement, sans serveur et sans réseau. Ses réglages, scores et historiques restent stockés sous la clé locale `morse-training-v1`. La station emploie des clés `morse-live-*` séparées.
+
+## Architecture
+
+- `index.html` : les trois modes d'entraînement autonomes d'origine ; seul un lien vers la station a été ajouté.
+- `communication.html`, `communication.css`, `communication.js` : poste opérateur natif, capture du KEY et Web Audio.
+- `server/app.js` : Express, en-têtes de sécurité et liste fermée des fichiers web servis.
+- `server/realtime.js` : stations, validation du protocole Socket.IO, séquences, débit et coordination des modules.
+- `server/channel-manager.js` : canaux en mémoire, codes privés hachés, présence et verrou half-duplex atomique.
+- `server/transmission-session.js` : cycle de vie d'une émission, temporisations, appui maximal et libération forcée.
+- `server/morse-engine.js` et `server/morse-alphabet.js` : interprétation autoritaire, précision et vitesse effective, sans dépendance graphique.
+- `server/protocol.js` : validation stricte des payloads.
+- `test/` : tests du moteur, du réseau et contrôles statiques de non-régression de l'atelier.
+
+Express ne publie pas un répertoire entier : seuls les trois documents web, la feuille de style, le script client et le client Socket.IO sont accessibles. Les fichiers `.env`, serveur, tests et configuration ne sont donc pas servis.
+
+## Protocole réseau
+
+### Client vers serveur
+
+| Événement | Payload accepté | Rôle |
+| --- | --- | --- |
+| `station:join` | `{ callsign }` | Enregistre l'indicatif puis rejoint `general`. |
+| `station:leave` | aucun | Quitte la station et libère son émission. |
+| `station:settings` | `{ wpm }` | Règle 5–40 WPM, sauf pendant une émission. |
+| `station:ping` | accusé Socket.IO | Mesure locale du RTT, sans donnée métier. |
+| `channel:create` | `{ name, private, code }` | Crée et rejoint un canal public ou privé. |
+| `channel:join` | `{ channelId, code }` | Rejoint un canal autorisé. |
+| `channel:leave` | aucun | Revient au canal général. |
+| `key:state` | `{ state, timestamp, sequence, sessionId }` | Transmet exclusivement un changement brut du KEY. |
+
+`state` vaut exactement `0` ou `1`, `timestamp` vient de `performance.now()`, `sequence` croît dans la connexion et `sessionId` est généré par le serveur. Toute propriété supplémentaire est refusée : texte, caractère, point/trait, durée, station et canal ne peuvent pas être injectés dans un événement KEY. Socket.IO garantit l'ordre de transport ; le serveur détecte malgré tout doublons, trous et anciennes sessions. Une reconnexion crée une session neuve et le client n'émet jamais de KEY lorsqu'il est déconnecté.
+
+### Serveur vers client
+
+| Événement | Rôle |
+| --- | --- |
+| `station:session`, `station:joined`, `station:list` | Identité serveur, état d'inscription et présence du canal. |
+| `channel:list`, `channel:status` | Canaux disponibles et détenteur courant du canal. |
+| `transmission:start`, `transmission:end` | Bornes d'une émission et bilan final. |
+| `signal:state` | États bruts relayés aux autres stations pour l'audio immédiat. |
+| `signal:pulse` | Durée et classification autoritaire d'une impulsion. |
+| `signal:decoded` | Morse, texte, précision et WPM calculés par le serveur. |
+| `protocol:error` | Code stable et explication d'un rejet. |
+
+Le serveur ne reprend jamais l'identité ou le canal depuis `key:state` : il utilise uniquement la connexion Socket.IO. Les rooms isolent les canaux. Le premier appui valide acquiert le canal ; le verrou est gardé au moins 2 secondes d'inactivité, et davantage aux faibles WPM. Un appui de plus de 5 secondes, une émission de plus de 2 minutes ou 1 000 impulsions, un changement de canal ou une déconnexion force l'arrêt et la libération.
+
+Le moteur prend `1200 / WPM` comme unité. Ses seuils tolérants sont configurables dans `MorseEngine`. Les échéances de lettre ajoutent une grâce réseau ; les durées sont tirées de l'horloge monotone cliente mais comparées aux intervalles de réception serveur avant acceptation.
+
+## Audio et utilisation
+
+Le sidetone local démarre avec le geste de l'opérateur. Les autres stations reçoivent les états en direct et les programment dans Web Audio avec un tampon anti-gigue réglable, en conservant les intervalles horodatés. L'émetteur est exclu du relais audio pour éviter une double lecture. Utiliser le bouton « Activer la réception audio » si le navigateur bloque l'autoplay.
+
+Le mode « Écoute réelle » masque visuellement Morse et texte. Le journal est limité à 100 transmissions, la chronologie à 100 impulsions, et toutes les valeurs distantes sont insérées avec `textContent`.
+
+## Essai à deux fenêtres ou deux appareils
+
+1. Lancer `npm run dev`, puis ouvrir deux fenêtres sur `http://localhost:3000/communication.html`.
+2. Saisir deux indicatifs différents. Les deux stations rejoignent le canal général.
+3. Maintenir le bouton KEY ou la barre Espace dans une fenêtre. L'autre doit entendre le signal immédiatement et recevoir le décodage serveur après les silences Morse.
+4. Pour vérifier l'isolation, créer un canal, n'y faire entrer qu'une fenêtre et émettre : la fenêtre restée sur `general` ne doit rien recevoir.
+5. Pour deux appareils du même réseau, relever l'adresse IPv4 de la machine serveur et ouvrir `http://ADRESSE_IP:3000/communication.html`. Le pare-feu doit autoriser TCP 3000. Certains navigateurs restreignent Web Audio sur HTTP hors `localhost`; pour un usage durable, employer HTTPS.
+
+## Configuration et déploiement
+
+Copier si nécessaire `.env.example` vers `.env`. `HOST=0.0.0.0` permet l'accès réseau local, `PORT` vaut 3000 par défaut, et `ALLOWED_ORIGINS` accepte une liste d'origines séparées par des virgules.
+
+Docker :
+
+```bash
+docker build -t morse-atelier .
+docker run --rm -p 3000:3000 morse-atelier
+```
+
+En production, placer l'application derrière un reverse proxy HTTPS qui transmet les mises à niveau WebSocket, par exemple avec Nginx :
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+## Limites de la V1
+
+- Stations, canaux et journal du navigateur sont volatils ; un redémarrage serveur les efface.
+- Il n'y a ni comptes, ni modération persistante, ni fonctionnement multi-instance. Un partage entre plusieurs processus demanderait un adaptateur Socket.IO et un stockage communs.
+- Le code privé protège l'accès courant mais n'est pas une authentification utilisateur.
+- La qualité audio reste tributaire de l'ordonnancement Web Audio, du réseau et des restrictions d'autoplay.
+- Le test de non-régression de l'atelier vérifie sa structure et ses hooks critiques ; il ne remplace pas une campagne navigateur complète sur tous les moteurs.
