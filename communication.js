@@ -22,7 +22,6 @@ const silenceLabels = {
   word: "Espace entre mots"
 };
 const themeSelect = $("#station-theme");
-const themeButtons = document.querySelectorAll("[data-theme-choice]");
 const appearancePanel = $("#station-appearance");
 const accentInput = $("#station-accent");
 const timeline = $("#timeline");
@@ -44,10 +43,6 @@ function applyStationTheme() {
   const theme = themeSelect.value;
   const accent = theme === "custom" ? customAccent : stationThemes[theme];
   accentInput.value = accent;
-  for (const button of themeButtons) {
-    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === theme));
-  }
-
   if (theme === "atelier") {
     delete root.dataset.stationTheme;
     root.style.removeProperty("--accent");
@@ -376,16 +371,6 @@ applyStationTheme();
 themeSelect.addEventListener("change", () => {
   localStorage.setItem("morse-live-theme", themeSelect.value);
   applyStationTheme();
-});
-for (const button of themeButtons) {
-  button.addEventListener("click", () => {
-    themeSelect.value = button.dataset.themeChoice;
-    themeSelect.dispatchEvent(new Event("change"));
-  });
-}
-$(".appearance-link").addEventListener("click", () => {
-  appearancePanel.open = true;
-  appearancePanel.querySelector("summary").focus({ preventScroll: true });
 });
 if (location.hash === "#station-appearance") appearancePanel.open = true;
 accentInput.addEventListener("input", () => {
