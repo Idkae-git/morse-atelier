@@ -20,9 +20,22 @@
     </header>
 
     <section class="intro">
-      <p class="eyebrow">Radiotélégraphie en direct</p>
-      <h1>Station Morse</h1>
-      <p>Entrez votre indicatif, rejoignez un canal et émettez avec le manipulateur KEY.</p>
+      <div class="intro-copy">
+        <p class="eyebrow">Radiotélégraphie en direct</p>
+        <h1>Station Morse</h1>
+        <p>Entrez votre indicatif, rejoignez un canal et émettez avec le manipulateur KEY.</p>
+      </div>
+      <div class="quick-appearance">
+        <p id="quick-theme-label">Thème de la station</p>
+        <div class="theme-swatches" role="group" aria-labelledby="quick-theme-label">
+          <button type="button" data-theme-choice="atelier" aria-pressed="true" aria-label="Atelier (original)" title="Atelier (original)"></button>
+          <button type="button" data-theme-choice="amber" aria-pressed="false" aria-label="Ambre" title="Ambre"></button>
+          <button type="button" data-theme-choice="blue" aria-pressed="false" aria-label="Bleu radio" title="Bleu radio"></button>
+          <button type="button" data-theme-choice="violet" aria-pressed="false" aria-label="Violet" title="Violet"></button>
+          <button type="button" data-theme-choice="mono" aria-pressed="false" aria-label="Monochrome" title="Monochrome"></button>
+        </div>
+        <a class="appearance-link" href="#station-appearance">Personnaliser <span aria-hidden="true">↓</span></a>
+      </div>
       <nav class="station-shortcuts" aria-label="Raccourcis de la station">
         <a href="#channels">Canaux</a>
         <a href="#receiver">Réception</a>
@@ -66,6 +79,7 @@
             <label class="listen-only"><input id="real-listening" type="checkbox"> Écoute réelle</label>
           </div>
           <div class="timeline" id="timeline" tabindex="0" role="region" aria-label="Chronologie des impulsions et des silences"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+          <p class="timeline-legend"><span>• Point</span><span>━ Trait</span><span>⋯ Silence court</span></p>
           <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">
             <div id="rx-morse-card"><span class="overline">Signal Morse</span><output id="decoded-morse">—</output></div>
@@ -91,7 +105,7 @@
         <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35"></div>
         <div class="range-control"><label for="jitter">Tampon audio</label><span><output id="jitter-value" for="jitter">90</output> ms</span><input id="jitter" type="range" min="30" max="250" step="10" value="90"></div>
         <label class="check"><input id="sound-enabled" type="checkbox" checked> Son activé</label>
-        <details class="appearance-settings">
+        <details class="appearance-settings" id="station-appearance">
           <summary>Apparence de la station</summary>
           <div class="appearance-fields">
             <fieldset>
