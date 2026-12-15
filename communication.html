@@ -11,7 +11,7 @@
   <main class="shell">
     <header class="topline">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / STATION</span></a>
-      <div class="connection"><i id="connection-light"></i><span id="connection-status">Connexion…</span></div>
+      <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
       <dl class="header-stats">
         <div><dt>Indicatif</dt><dd id="header-callsign">—</dd></div>
         <div><dt>RTT</dt><dd><span id="rtt">—</span> ms</dd></div>
@@ -20,16 +20,21 @@
     </header>
 
     <section class="intro">
-      <p class="eyebrow">Radiotélégraphie temps réel · half-duplex</p>
-      <h1>Le canal est à vous.</h1>
-      <p>Le navigateur ne transmet que les appuis et relâchements du KEY. Le serveur interprète le Morse pour toutes les stations.</p>
+      <p class="eyebrow">Radiotélégraphie en direct</p>
+      <h1>Station Morse</h1>
+      <p>Entrez votre indicatif, rejoignez un canal et émettez avec le manipulateur KEY.</p>
+      <nav class="station-shortcuts" aria-label="Raccourcis de la station">
+        <a href="#channels">Canaux</a>
+        <a href="#receiver">Réception</a>
+        <a href="#station-settings">Réglages</a>
+      </nav>
     </section>
 
     <div class="alert hidden" id="alert" role="alert"></div>
     <button class="audio-unlock hidden" id="audio-unlock" type="button">Activer la réception audio</button>
 
     <section class="console-grid">
-      <aside class="panel channels-panel">
+      <aside class="panel channels-panel" id="channels">
         <div class="panel-head"><div><span class="overline">Fréquences</span><h2>Canaux</h2></div><span class="channel-state" id="channel-state">Hors canal</span></div>
 
         <form class="station-form" id="station-form">
@@ -55,49 +60,98 @@
       </aside>
 
       <div class="main-stack">
-        <section class="panel receiver">
+        <section class="panel receiver" id="receiver">
           <div class="panel-head">
-            <div><span class="overline">Réception</span><h2><i class="activity rx" id="rx-light"></i> RX <span id="rx-callsign">En attente</span></h2></div>
+            <div><span class="overline">Réception</span><h2><i class="activity rx" id="rx-light" aria-hidden="true"></i> RX <span id="rx-callsign">En attente</span></h2></div>
             <label class="listen-only"><input id="real-listening" type="checkbox"> Écoute réelle</label>
           </div>
           <div class="timeline" id="timeline" tabindex="0" role="region" aria-label="Chronologie des impulsions et des silences"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
           <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">
-            <div><span class="overline">Morse serveur</span><output id="decoded-morse">—</output></div>
-            <div><span class="overline">Texte serveur</span><output id="decoded-text">—</output></div>
+            <div id="rx-morse-card"><span class="overline">Signal Morse</span><output id="decoded-morse">—</output></div>
+            <div id="rx-text-card"><span class="overline">Texte décodé</span><output id="decoded-text">—</output></div>
           </div>
           <p class="metrics"><span id="precision">Précision —</span><span id="effective-wpm">Vitesse —</span></p>
         </section>
 
         <section class="panel transmitter">
           <div class="panel-head">
-            <div><span class="overline">Émission</span><h2><i class="activity tx" id="tx-light"></i> TX</h2></div>
-            <strong id="busy-label">Canal indisponible</strong>
+            <div><span class="overline">Émission</span><h2><i class="activity tx" id="tx-light" aria-hidden="true"></i> TX</h2></div>
+            <strong id="busy-label" data-status="offline" role="status">Canal indisponible</strong>
           </div>
-          <button class="key" id="key" type="button" disabled><span>KEY</span><small>ESPACE · SOURIS · TACTILE</small></button>
-          <p class="key-note">Aucun texte n’est envoyé. Le WPM est verrouillé dès le premier appui et jusqu’à la libération du canal.</p>
+          <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
+          <p class="key-note">La vitesse d’émission est verrouillée jusqu’à la libération du canal.</p>
         </section>
       </div>
 
-      <aside class="panel settings-panel">
+      <aside class="panel settings-panel" id="station-settings">
         <div class="panel-head"><div><span class="overline">Console</span><h2>Réglages</h2></div></div>
-        <label for="wpm">Vitesse d’émission <output id="wpm-value">12</output> WPM</label><input id="wpm" type="range" min="5" max="40" value="12">
-        <label for="tone">Tonalité <output id="tone-value">600</output> Hz</label><input id="tone" type="range" min="300" max="1000" step="10" value="600">
-        <label for="volume">Volume <output id="volume-value">35</output> %</label><input id="volume" type="range" min="0" max="100" value="35">
-        <label for="jitter">Tampon audio <output id="jitter-value">90</output> ms</label><input id="jitter" type="range" min="30" max="250" step="10" value="90">
+        <div class="range-control"><label for="wpm">Vitesse d’émission</label><span><output id="wpm-value" for="wpm">12</output> WPM</span><input id="wpm" type="range" min="5" max="40" value="12"></div>
+        <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600"></div>
+        <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35"></div>
+        <div class="range-control"><label for="jitter">Tampon audio</label><span><output id="jitter-value" for="jitter">90</output> ms</span><input id="jitter" type="range" min="30" max="250" step="10" value="90"></div>
         <label class="check"><input id="sound-enabled" type="checkbox" checked> Son activé</label>
         <details class="appearance-settings">
           <summary>Apparence de la station</summary>
-          <label for="station-theme">Préréglage</label>
-          <select id="station-theme">
-            <option value="atelier">Atelier (original)</option>
-            <option value="amber">Ambre</option>
-            <option value="blue">Bleu radio</option>
-            <option value="custom">Personnalisé</option>
-          </select>
-          <label for="station-accent">Couleur d’accent</label>
-          <input id="station-accent" type="color" value="#c7f36b">
-          <label class="check"><input id="rx-large" type="checkbox"> Agrandir la chronologie RX</label>
+          <div class="appearance-fields">
+            <fieldset>
+              <legend>Couleurs</legend>
+              <label for="station-theme">Préréglage</label>
+              <select id="station-theme">
+                <option value="atelier">Atelier (original)</option>
+                <option value="amber">Ambre</option>
+                <option value="blue">Bleu radio</option>
+                <option value="violet">Violet</option>
+                <option value="mono">Monochrome</option>
+                <option value="custom">Personnalisé</option>
+              </select>
+              <div class="color-control">
+                <label for="station-accent">Couleur d’accent</label>
+                <input id="station-accent" type="color" value="#c7f36b">
+              </div>
+              <label for="station-background">Fond</label>
+              <select id="station-background" data-display>
+                <option value="default">Ardoise</option>
+                <option value="black">Noir</option>
+                <option value="contrast">Contraste élevé</option>
+              </select>
+            </fieldset>
+            <fieldset>
+              <legend>Confort</legend>
+              <label for="station-density">Densité des panneaux</label>
+              <select id="station-density" data-display>
+                <option value="default">Standard</option>
+                <option value="compact">Compacte</option>
+                <option value="spacious">Aérée</option>
+              </select>
+              <label for="key-size">Hauteur du KEY</label>
+              <select id="key-size" data-display>
+                <option value="default">Standard</option>
+                <option value="large">Grande</option>
+                <option value="xl">Très grande</option>
+              </select>
+            </fieldset>
+            <fieldset>
+              <legend>Réception</legend>
+              <label for="rx-size">Taille de la chronologie</label>
+              <select id="rx-size" data-display>
+                <option value="default">Standard</option>
+                <option value="compact">Compacte</option>
+                <option value="large">Grande</option>
+              </select>
+              <label for="rx-decoding">Décodage affiché</label>
+              <select id="rx-decoding" data-display>
+                <option value="default">Morse et texte</option>
+                <option value="morse">Morse seul</option>
+                <option value="text">Texte seul</option>
+                <option value="none">Chronologie seule</option>
+              </select>
+              <label class="check"><input id="rx-durations" type="checkbox" data-display> Afficher les durées</label>
+              <label class="check"><input id="rx-metrics" type="checkbox" data-display checked> Afficher les mesures RX</label>
+              <label class="check"><input id="station-log" type="checkbox" data-display checked> Afficher le journal</label>
+            </fieldset>
+          </div>
+          <button class="quiet reset-display" id="reset-display" type="button">Rétablir l’apparence par défaut</button>
         </details>
       </aside>
     </section>
@@ -106,7 +160,7 @@
       <div class="panel-head"><div><span class="overline">Trafic</span><h2>Journal des transmissions</h2></div><button class="quiet" id="clear-log" type="button">Effacer</button></div>
       <div class="table-wrap"><table><thead><tr><th>Heure</th><th>Station</th><th>Morse</th><th>Décodage</th><th>Mesures</th></tr></thead><tbody id="log-body"><tr id="empty-log"><td colspan="5" class="muted">Aucune transmission reçue.</td></tr></tbody></table></div>
     </section>
-    <p class="footer-note">HTTPS est requis en production. En réseau local, ouvrez cette page depuis l’adresse du serveur sur chaque appareil.</p>
+    <p class="footer-note"><a href="index.html">Retour à l’atelier Morse</a></p>
   </main>
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="communication.js"></script>

@@ -9,11 +9,13 @@ const state = {
 const settings = {
   wpm: Number(localStorage.getItem("morse-live-wpm")) || 12,
   tone: Number(localStorage.getItem("morse-live-tone")) || 600,
-  volume: Number(localStorage.getItem("morse-live-volume")) || 35,
+  volume: Number(localStorage.getItem("morse-live-volume") ?? 35),
   jitter: Number(localStorage.getItem("morse-live-jitter")) || 90,
   sound: localStorage.getItem("morse-live-sound") !== "false"
 };
-const stationThemes = { atelier: "#c7f36b", amber: "#ffc166", blue: "#7dd3fc" };
+const stationThemes = {
+  atelier: "#c7f36b", amber: "#ffc166", blue: "#7dd3fc", violet: "#c4b5fd", mono: "#e5e7eb"
+};
 const silenceLabels = {
   signal: "Silence dans la lettre",
   letter: "Espace entre lettres",
@@ -21,8 +23,8 @@ const silenceLabels = {
 };
 const themeSelect = $("#station-theme");
 const accentInput = $("#station-accent");
-const largeTimelineInput = $("#rx-large");
 const timeline = $("#timeline");
+const displayControls = document.querySelectorAll("[data-display]");
 const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
 let customAccent = /^#[0-9a-f]{6}$/i.test(savedAccent) ? savedAccent : stationThemes.atelier;
 
@@ -65,7 +67,23 @@ function updateKeyAvailability() {
   const ownTransmission = state.transmitter?.id === state.stationId;
   const available = socket.connected && state.joined && state.channelId && (!state.busy || ownTransmission);
   $("#key").disabled = !available;
-  $("#busy-label").textContent = !state.channelId ? "Hors canal" : state.busy && !ownTransmission ? `Occupé par ${state.transmitter?.callsign || "une station"}` : "Canal libre";
+  const badge = $("#busy-label");
+  if (!socket.connected) {
+    badge.dataset.status = "offline";
+    badge.textContent = "Hors ligne";
+  } else if (!state.channelId) {
+    badge.dataset.status = "offline";
+    badge.textContent = "Rejoignez un canal";
+  } else if (ownTransmission) {
+    badge.dataset.status = "tx";
+    badge.textContent = "En émission";
+  } else if (state.busy) {
+    badge.dataset.status = "busy";
+    badge.textContent = `Occupé par ${state.transmitter?.callsign || "une station"}`;
+  } else {
+    badge.dataset.status = "ready";
+    badge.textContent = "Canal libre";
+  }
 }
 function text(element, value) { element.textContent = value; }
 
@@ -161,6 +179,7 @@ function renderChannels() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `channel${channel.id === state.channelId ? " active" : ""}${channel.busy ? " busy" : ""}`;
+    if (channel.id === state.channelId) button.setAttribute("aria-current", "true");
     const name = document.createElement("strong");
     name.textContent = `${channel.private ? "⌁ " : ""}${channel.name}`;
     const meta = document.createElement("span");
@@ -193,6 +212,13 @@ function resetReception() {
   $("#decoded-morse").textContent = "—"; $("#decoded-text").textContent = "—";
   $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
 }
+function durationLabel(duration) {
+  const label = document.createElement("span");
+  label.className = "stage-duration";
+  label.textContent = `${Math.round(duration)} ms`;
+  return label;
+}
+
 function appendPulse({ gapBefore, mark, duration }) {
   if (timeline.querySelector(".muted")) timeline.replaceChildren();
   const step = document.createElement("span");
@@ -204,8 +230,12 @@ function appendPulse({ gapBefore, mark, duration }) {
     gap.title = description;
     gap.setAttribute("role", "img");
     gap.setAttribute("aria-label", description);
-    if (gapBefore.kind === "letter") gap.textContent = "Lettre";
-    if (gapBefore.kind === "word") gap.textContent = "Mot";
+    const gapLabel = document.createElement("span");
+    gapLabel.className = "silence-label";
+    if (gapBefore.kind === "letter") gapLabel.textContent = "Lettre";
+    if (gapBefore.kind === "word") gapLabel.textContent = "Mot";
+    gapLabel.append(durationLabel(gapBefore.duration));
+    gap.append(gapLabel);
     step.append(gap);
   }
   const dash = mark === "-";
@@ -215,7 +245,12 @@ function appendPulse({ gapBefore, mark, duration }) {
   pulse.title = description;
   pulse.setAttribute("role", "img");
   pulse.setAttribute("aria-label", description);
-  step.append(pulse);
+  const segment = document.createElement("span");
+  segment.className = "timeline-segment";
+  const durationText = durationLabel(duration);
+  durationText.setAttribute("aria-hidden", "true");
+  segment.append(pulse, durationText);
+  step.append(segment);
   timeline.append(step);
   while (timeline.children.length > 100) timeline.firstElementChild.remove();
   timeline.scrollLeft = timeline.scrollWidth;
@@ -249,8 +284,10 @@ socket.on("connect", () => {
   }, 3000);
 });
 socket.on("disconnect", () => {
-  setConnection(false, "Reconnexion…");
   state.joined = false; state.channelId = null; state.sessionId = null; state.sequence = 0; state.activeInput = null;
+  state.transmitter = null;
+  $("#wpm").disabled = false;
+  setConnection(false, "Reconnexion…");
   stopAllAudio(); $("#key").classList.remove("pressed"); $("#tx-light").classList.remove("active");
   clearInterval(state.pingTimer);
 });
@@ -342,10 +379,44 @@ accentInput.addEventListener("input", () => {
   localStorage.setItem("morse-live-theme", themeSelect.value);
   applyStationTheme();
 });
-largeTimelineInput.checked = localStorage.getItem("morse-live-rx-large") === "true";
-timeline.classList.toggle("large", largeTimelineInput.checked);
-largeTimelineInput.addEventListener("change", () => {
-  timeline.classList.toggle("large", largeTimelineInput.checked);
-  localStorage.setItem("morse-live-rx-large", String(largeTimelineInput.checked));
+function applyDisplayControl(control) {
+  const value = control.type === "checkbox" ? control.checked : control.value;
+  document.documentElement.setAttribute(`data-${control.id}`, value);
+}
+
+for (const control of displayControls) {
+  const storageKey = `morse-live-${control.id}`;
+  const saved = localStorage.getItem(storageKey);
+
+  if (control.type === "checkbox") {
+    if (saved === "true" || saved === "false") control.checked = saved === "true";
+  } else if ([...control.options].some((option) => option.value === saved)) {
+    control.value = saved;
+  } else if (control.id === "rx-size" && localStorage.getItem("morse-live-rx-large") === "true") {
+    control.value = "large";
+  }
+
+  applyDisplayControl(control);
+  control.addEventListener("change", () => {
+    applyDisplayControl(control);
+    localStorage.setItem(storageKey, control.type === "checkbox" ? control.checked : control.value);
+    if (control.id.startsWith("rx-")) timeline.scrollLeft = timeline.scrollWidth;
+  });
+}
+
+$("#reset-display").addEventListener("click", () => {
+  localStorage.removeItem("morse-live-theme");
+  localStorage.removeItem("morse-live-custom-accent");
+  localStorage.removeItem("morse-live-rx-large");
+  themeSelect.value = "atelier";
+  customAccent = stationThemes.atelier;
+  applyStationTheme();
+  for (const control of displayControls) {
+    if (control.type === "checkbox") control.checked = control.defaultChecked;
+    else control.selectedIndex = 0;
+    localStorage.removeItem(`morse-live-${control.id}`);
+    applyDisplayControl(control);
+  }
+  timeline.scrollLeft = timeline.scrollWidth;
 });
 updateKeyAvailability();
