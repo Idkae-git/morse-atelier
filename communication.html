@@ -60,7 +60,8 @@
             <div><span class="overline">Réception</span><h2><i class="activity rx" id="rx-light"></i> RX <span id="rx-callsign">En attente</span></h2></div>
             <label class="listen-only"><input id="real-listening" type="checkbox"> Écoute réelle</label>
           </div>
-          <div class="timeline" id="timeline" aria-label="Chronologie des impulsions"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+          <div class="timeline" id="timeline" tabindex="0" role="region" aria-label="Chronologie des impulsions et des silences"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+          <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">
             <div><span class="overline">Morse serveur</span><output id="decoded-morse">—</output></div>
             <div><span class="overline">Texte serveur</span><output id="decoded-text">—</output></div>
@@ -85,6 +86,19 @@
         <label for="volume">Volume <output id="volume-value">35</output> %</label><input id="volume" type="range" min="0" max="100" value="35">
         <label for="jitter">Tampon audio <output id="jitter-value">90</output> ms</label><input id="jitter" type="range" min="30" max="250" step="10" value="90">
         <label class="check"><input id="sound-enabled" type="checkbox" checked> Son activé</label>
+        <details class="appearance-settings">
+          <summary>Apparence de la station</summary>
+          <label for="station-theme">Préréglage</label>
+          <select id="station-theme">
+            <option value="atelier">Atelier (original)</option>
+            <option value="amber">Ambre</option>
+            <option value="blue">Bleu radio</option>
+            <option value="custom">Personnalisé</option>
+          </select>
+          <label for="station-accent">Couleur d’accent</label>
+          <input id="station-accent" type="color" value="#c7f36b">
+          <label class="check"><input id="rx-large" type="checkbox"> Agrandir la chronologie RX</label>
+        </details>
       </aside>
     </section>
 

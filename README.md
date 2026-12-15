@@ -61,7 +61,7 @@ Express ne publie pas un répertoire entier : seuls les trois documents web, la 
 | `channel:list`, `channel:status` | Canaux disponibles et détenteur courant du canal. |
 | `transmission:start`, `transmission:end` | Bornes d'une émission et bilan final. |
 | `signal:state` | États bruts relayés aux autres stations pour l'audio immédiat. |
-| `signal:pulse` | Durée et classification autoritaire d'une impulsion. |
+| `signal:pulse` | Durée et classification d'une impulsion. `gapBefore` indique le silence précédent avec `duration` en ms et `kind` (`signal`, `letter`, `word`), ou vaut `null` au premier appui. |
 | `signal:decoded` | Morse, texte, précision et WPM calculés par le serveur. |
 | `protocol:error` | Code stable et explication d'un rejet. |
 
@@ -73,7 +73,9 @@ Le moteur prend `1200 / WPM` comme unité. Ses seuils tolérants sont configurab
 
 Le sidetone local démarre avec le geste de l'opérateur. Les autres stations reçoivent les états en direct et les programment dans Web Audio avec un tampon anti-gigue réglable, en conservant les intervalles horodatés. L'émetteur est exclu du relais audio pour éviter une double lecture. Utiliser le bouton « Activer la réception audio » si le navigateur bloque l'autoplay.
 
-Le mode « Écoute réelle » masque visuellement Morse et texte. Le journal est limité à 100 transmissions, la chronologie à 100 impulsions, et toutes les valeurs distantes sont insérées avec `textContent`.
+La chronologie RX distingue les points, les traits et les silences. Les séparations de lettres et de mots sont marquées « Lettre » et « Mot ». Les réglages d'apparence proposent les préréglages Atelier (original), Ambre et Bleu radio, une couleur personnalisée et une chronologie agrandie. Ils sont mémorisés dans le navigateur.
+
+Le mode « Écoute réelle » masque la chronologie, le Morse et le texte du RX ainsi que les messages du journal. Le journal est limité à 100 transmissions, la chronologie à 100 impulsions, et toutes les valeurs distantes sont insérées avec `textContent`.
 
 ## Essai à deux fenêtres ou deux appareils
 

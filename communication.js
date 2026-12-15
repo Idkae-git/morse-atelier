@@ -13,6 +13,42 @@ const settings = {
   jitter: Number(localStorage.getItem("morse-live-jitter")) || 90,
   sound: localStorage.getItem("morse-live-sound") !== "false"
 };
+const stationThemes = { atelier: "#c7f36b", amber: "#ffc166", blue: "#7dd3fc" };
+const silenceLabels = {
+  signal: "Silence dans la lettre",
+  letter: "Espace entre lettres",
+  word: "Espace entre mots"
+};
+const themeSelect = $("#station-theme");
+const accentInput = $("#station-accent");
+const largeTimelineInput = $("#rx-large");
+const timeline = $("#timeline");
+const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
+let customAccent = /^#[0-9a-f]{6}$/i.test(savedAccent) ? savedAccent : stationThemes.atelier;
+
+function readableAccent(hex) {
+  const [red, green, blue] = hex.slice(1).match(/../g).map((part) => {
+    const channel = parseInt(part, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance >= 0.25 ? hex : `color-mix(in srgb-linear, ${hex}, white 26%)`;
+}
+
+function applyStationTheme() {
+  const root = document.documentElement;
+  const theme = themeSelect.value;
+  const accent = theme === "custom" ? customAccent : stationThemes[theme];
+  accentInput.value = accent;
+
+  if (theme === "atelier") {
+    delete root.dataset.stationTheme;
+    root.style.removeProperty("--accent");
+  } else {
+    root.dataset.stationTheme = theme;
+    root.style.setProperty("--accent", theme === "custom" ? readableAccent(accent) : accent);
+  }
+}
 
 function showError(message) {
   $("#alert").textContent = message;
@@ -97,7 +133,7 @@ function emitKey(keyState) {
 }
 function typingTarget() {
   const active = document.activeElement;
-  return active && ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(active.tagName) && active !== $("#key");
+  return active !== $("#key") && active?.matches("input, textarea, select, button, summary, a, #timeline");
 }
 function keyDown(source) {
   if (state.activeInput || $("#key").disabled) return;
@@ -153,17 +189,34 @@ function renderStations() {
   }
 }
 function resetReception() {
-  $("#timeline").replaceChildren(Object.assign(document.createElement("span"), { className: "muted", textContent: "Les impulsions reçues apparaîtront ici." }));
+  timeline.replaceChildren(Object.assign(document.createElement("span"), { className: "muted", textContent: "Les impulsions reçues apparaîtront ici." }));
   $("#decoded-morse").textContent = "—"; $("#decoded-text").textContent = "—";
   $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
 }
-function appendPulse(event) {
-  const timeline = $("#timeline");
+function appendPulse({ gapBefore, mark, duration }) {
   if (timeline.querySelector(".muted")) timeline.replaceChildren();
-  const pulse = document.createElement("i");
-  pulse.className = `pulse ${event.mark === "-" ? "dah" : "dit"}`;
-  pulse.title = `${event.duration.toFixed(0)} ms`;
-  timeline.append(pulse);
+  const step = document.createElement("span");
+  step.className = "timeline-step";
+  if (gapBefore && Object.hasOwn(silenceLabels, gapBefore.kind)) {
+    const gap = document.createElement("span");
+    const description = `${silenceLabels[gapBefore.kind]} · ${Math.round(gapBefore.duration)} ms`;
+    gap.className = `silence ${gapBefore.kind}`;
+    gap.title = description;
+    gap.setAttribute("role", "img");
+    gap.setAttribute("aria-label", description);
+    if (gapBefore.kind === "letter") gap.textContent = "Lettre";
+    if (gapBefore.kind === "word") gap.textContent = "Mot";
+    step.append(gap);
+  }
+  const dash = mark === "-";
+  const pulse = document.createElement("span");
+  const description = `${dash ? "Trait" : "Point"} · ${Math.round(duration)} ms`;
+  pulse.className = dash ? "pulse dah" : "pulse";
+  pulse.title = description;
+  pulse.setAttribute("role", "img");
+  pulse.setAttribute("aria-label", description);
+  step.append(pulse);
+  timeline.append(step);
   while (timeline.children.length > 100) timeline.firstElementChild.remove();
   timeline.scrollLeft = timeline.scrollWidth;
 }
@@ -257,12 +310,15 @@ keyButton.addEventListener("pointerup", (event) => keyUp(`pointer:${event.pointe
 keyButton.addEventListener("pointercancel", (event) => keyUp(`pointer:${event.pointerId}`, true));
 keyButton.addEventListener("lostpointercapture", () => keyUp(state.activeInput, true));
 document.addEventListener("keydown", (event) => { if (event.code === "Space" && !typingTarget()) { event.preventDefault(); if (!event.repeat) keyDown("keyboard"); } });
-document.addEventListener("keyup", (event) => { if (event.code === "Space") { event.preventDefault(); keyUp("keyboard"); } });
+document.addEventListener("keyup", (event) => { if (event.code === "Space" && state.activeInput === "keyboard") { event.preventDefault(); keyUp("keyboard"); } });
 window.addEventListener("blur", () => keyUp(state.activeInput, true));
 document.addEventListener("visibilitychange", () => { if (document.hidden) keyUp(state.activeInput, true); });
 window.addEventListener("pagehide", () => { keyUp(state.activeInput, true); stopAllAudio(); });
 $("#audio-unlock").addEventListener("click", () => { stopAllAudio(); ensureAudio(); });
-$("#real-listening").addEventListener("change", (event) => $("#decoded-area").classList.toggle("concealed", event.target.checked));
+$("#real-listening").addEventListener("change", (event) => {
+  document.body.classList.toggle("real-listening", event.target.checked);
+  if (!event.target.checked) timeline.scrollLeft = timeline.scrollWidth;
+});
 $("#clear-log").addEventListener("click", () => { $("#log-body").replaceChildren(Object.assign(document.createElement("tr"), { id: "empty-log" })); const cell = document.createElement("td"); cell.colSpan = 5; cell.className = "muted"; cell.textContent = "Aucune transmission reçue."; $("#empty-log").append(cell); });
 
 for (const name of ["wpm", "tone", "volume", "jitter"]) {
@@ -271,4 +327,25 @@ for (const name of ["wpm", "tone", "volume", "jitter"]) {
 }
 $("#sound-enabled").checked = settings.sound;
 $("#sound-enabled").addEventListener("change", (event) => { settings.sound = event.target.checked; localStorage.setItem("morse-live-sound", String(settings.sound)); if (!settings.sound) stopAllAudio(); else ensureAudio(); });
+
+const savedTheme = localStorage.getItem("morse-live-theme");
+themeSelect.value = savedTheme === "custom" || Object.hasOwn(stationThemes, savedTheme) ? savedTheme : "atelier";
+applyStationTheme();
+themeSelect.addEventListener("change", () => {
+  localStorage.setItem("morse-live-theme", themeSelect.value);
+  applyStationTheme();
+});
+accentInput.addEventListener("input", () => {
+  customAccent = accentInput.value;
+  themeSelect.value = "custom";
+  localStorage.setItem("morse-live-custom-accent", customAccent);
+  localStorage.setItem("morse-live-theme", themeSelect.value);
+  applyStationTheme();
+});
+largeTimelineInput.checked = localStorage.getItem("morse-live-rx-large") === "true";
+timeline.classList.toggle("large", largeTimelineInput.checked);
+largeTimelineInput.addEventListener("change", () => {
+  timeline.classList.toggle("large", largeTimelineInput.checked);
+  localStorage.setItem("morse-live-rx-large", String(largeTimelineInput.checked));
+});
 updateKeyAvailability();

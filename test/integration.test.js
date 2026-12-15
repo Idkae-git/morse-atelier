@@ -58,6 +58,32 @@ test("two clients exchange KEY state and server-decoded E", async (t) => {
   assert.equal(result.callsign, "F4AAA");
 });
 
+test("receiver gets server-classified silences before each pulse", async (t) => {
+  const { connect } = await setup(t);
+  const sender = await connect("SENDER");
+  const receiver = await connect("LISTENER");
+  const pulses = [];
+  receiver.client.on("signal:pulse", (pulse) => pulses.push(pulse));
+  const ended = waitFor(receiver.client, "transmission:end");
+
+  key(sender, 1);
+  key(sender, 0, 100);
+  key(sender, 1, 100);
+  key(sender, 0, 300);
+  key(sender, 1, 300);
+  key(sender, 0, 100);
+  key(sender, 1, 700);
+  key(sender, 0, 300);
+
+  assert.equal((await ended).decoded, "AE T");
+  assert.deepEqual(pulses.map(({ mark, gapBefore }) => [mark, gapBefore]), [
+    [".", null],
+    ["-", { kind: "signal", duration: 100 }],
+    [".", { kind: "letter", duration: 300 }],
+    ["-", { kind: "word", duration: 700 }]
+  ]);
+});
+
 test("rooms isolate two channels", async (t) => {
   const { connect } = await setup(t);
   const a = await connect("ALPHA");

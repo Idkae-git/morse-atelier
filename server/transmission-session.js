@@ -15,6 +15,7 @@ export class TransmissionSession {
     this.downAt = null;
     this.downReceivedAt = null;
     this.lastUpAt = null;
+    this.gapBefore = null;
     this.endTimer = null;
     this.letterTimer = null;
     this.maxPressTimer = null;
@@ -34,9 +35,10 @@ export class TransmissionSession {
   keyDown(clientTimestamp, receivedAt, sequence) {
     if (this.downAt !== null) throw Object.assign(new Error("Appui KEY deja actif."), { code: "KEY_ALREADY_DOWN" });
     const gap = this.lastUpAt === null ? null : clientTimestamp - this.lastUpAt;
+    this.gapBefore = null;
     if (gap !== null) {
       if (gap < 0) throw Object.assign(new Error("Horodatage KEY obsolete."), { code: "INVALID_TIMESTAMP" });
-      this.engine.addGap(gap);
+      this.gapBefore = { duration: gap, kind: this.engine.addGap(gap) };
     }
     this.clearFinalizeTimers();
     this.downAt = clientTimestamp;
@@ -61,7 +63,9 @@ export class TransmissionSession {
     this.lastUpAt = clientTimestamp;
     clearTimeout(this.maxPressTimer);
     this.emitOthers("signal:state", { ...this.publicInfo(), state: 0, timestamp: clientTimestamp, sequence });
-    this.emitRoom("signal:pulse", { ...this.publicInfo(), duration: clientDuration, mark, sequence });
+    this.emitRoom("signal:pulse", {
+      ...this.publicInfo(), duration: clientDuration, mark, sequence, gapBefore: this.gapBefore
+    });
     if (this.engine.pulses.length >= this.config.maxPulses) {
       this.finish("max_size");
       return { mark, duration: clientDuration };
