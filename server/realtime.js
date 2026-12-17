@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { ChannelManager } from "./channel-manager.js";
+import { RaceManager } from "./race-manager.js";
 import {
   ProtocolError, validateChannelCreate, validateChannelJoin, validateJoin,
   validateKeyState, validateSettings
@@ -15,7 +16,9 @@ const DEFAULT_CONFIG = Object.freeze({
   networkToleranceMs: 1500,
   timestampDriftMs: 750,
   decodeGraceMs: 250,
-  maxEventsPerSecond: 60
+  maxEventsPerSecond: 60,
+  raceCountdownMs: 3000,
+  raceRoundMs: 120000
 });
 
 export function attachRealtime(io, overrides = {}) {
@@ -23,6 +26,7 @@ export function attachRealtime(io, overrides = {}) {
   const channels = new ChannelManager();
   const stations = new Map();
   const activeTransmissions = new Map();
+  const races = new RaceManager(io, config, overrides.pickRacePrompt);
 
   const publicStation = (station) => ({ id: station.id, callsign: station.callsign, wpm: station.wpm });
   const emitChannelList = () => io.emit("channel:list", channels.list());
@@ -66,6 +70,7 @@ export function attachRealtime(io, overrides = {}) {
       const previous = station.channelId;
       finishTransmission(reason);
       socket.leave(previous);
+      races.leave(station);
       channels.leave(previous, station.id);
       station.channelId = null;
       emitPresence(previous);
@@ -81,6 +86,7 @@ export function attachRealtime(io, overrides = {}) {
       socket.join(channelId);
       socket.emit("channel:status", { channelId, busy: Boolean(target.transmitterId), transmitter: null, joined: true });
       emitPresence(channelId);
+      races.sync(socket, channelId);
     };
 
     socket.emit("station:session", { stationId: station.id, sessionId: station.keySessionId, sequence: 0 });
@@ -88,8 +94,10 @@ export function attachRealtime(io, overrides = {}) {
 
     socket.on("station:join", guarded((payload) => {
       const { callsign } = validateJoin(payload);
+      if (races.playerInRound(station)) throw new ProtocolError("RACE_IN_PROGRESS", "L’indicatif est verrouillé pendant une manche.");
       station.callsign = callsign;
       joinChannel("general");
+      if (races.isPlayer(station)) races.broadcast(station.channelId);
       socket.emit("station:joined", { ...publicStation(station), sessionId: station.keySessionId, channelId: station.channelId });
     }));
 
@@ -99,7 +107,7 @@ export function attachRealtime(io, overrides = {}) {
     });
 
     socket.on("station:settings", guarded((payload) => {
-      if (currentTransmission()) throw new ProtocolError("TRANSMISSION_ACTIVE", "Le WPM est verrouille pendant une transmission.");
+      if (currentTransmission() || races.playerInRound(station)) throw new ProtocolError("TRANSMISSION_ACTIVE", "Le WPM est verrouillé pendant une transmission ou une manche.");
       const { wpm } = validateSettings(payload);
       station.wpm = wpm;
       emitPresence(station.channelId);
@@ -127,7 +135,15 @@ export function attachRealtime(io, overrides = {}) {
       if (station.callsign) joinChannel("general");
     });
 
-    socket.on("key:state", guarded((payload) => {
+    socket.on("race:join", guarded(() => {
+      races.join(station);
+      finishTransmission("race_join");
+    }));
+    socket.on("race:leave", guarded(() => races.leave(station)));
+    socket.on("race:start", guarded((payload) => races.start(station, payload)));
+    socket.on("race:reset", guarded(() => races.reset(station)));
+
+    const acceptKey = (payload) => {
       if (!station.callsign || !station.channelId) throw new ProtocolError("NOT_JOINED", "Station non enregistree.");
       const event = validateKeyState(payload);
       if (event.sessionId !== station.keySessionId) throw new ProtocolError("STALE_SESSION", "Evenement d'une ancienne session refuse.");
@@ -141,6 +157,7 @@ export function attachRealtime(io, overrides = {}) {
       if (station.rateCount > config.maxEventsPerSecond) throw new ProtocolError("RATE_LIMIT", "Trop d'evenements KEY.");
       if (event.sequence !== station.lastSequence + 1) {
         finishTransmission("sequence_error");
+        races.reset(station);
         throw new ProtocolError(event.sequence <= station.lastSequence ? "DUPLICATE_EVENT" : "SEQUENCE_GAP", "Sequence KEY incorrecte.");
       }
 
@@ -150,6 +167,7 @@ export function attachRealtime(io, overrides = {}) {
         const receiveDelta = receivedAt - station.lastReceivedAt;
         if (clientDelta <= 0 || clientDelta - receiveDelta > 5000) {
           finishTransmission("timestamp_error");
+          races.reset(station);
           throw new ProtocolError("INVALID_TIMESTAMP", "Horodatage KEY non monotone ou incoherent.");
         }
       }
@@ -157,6 +175,17 @@ export function attachRealtime(io, overrides = {}) {
       station.lastTimestamp = event.timestamp;
       station.lastReceivedAt = receivedAt;
 
+      return { event, receivedAt };
+    };
+
+    socket.on("race:key", guarded((payload) => {
+      const { event, receivedAt } = acceptKey(payload);
+      races.key(station, event, receivedAt);
+    }));
+
+    socket.on("key:state", guarded((payload) => {
+      const { event, receivedAt } = acceptKey(payload);
+      if (races.isPlayer(station)) return;
       let transmission = currentTransmission();
       if (event.state === 1 && !transmission) {
         if (!channels.acquire(station.channelId, station.id)) throw new ProtocolError("CHANNEL_BUSY", "Le canal est occupe.");
@@ -184,6 +213,7 @@ export function attachRealtime(io, overrides = {}) {
     socket.on("disconnect", () => {
       const previous = station.channelId;
       finishTransmission("disconnect");
+      races.leave(station);
       if (previous) channels.leave(previous, station.id);
       stations.delete(station.id);
       if (previous) emitPresence(previous);

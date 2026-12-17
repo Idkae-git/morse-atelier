@@ -77,6 +77,14 @@ La chronologie RX distingue les points, les traits et les silences. Les séparat
 
 Le mode « Écoute réelle » masque la chronologie, le Morse et le texte du RX ainsi que les messages du journal. Le journal est limité à 100 transmissions, la chronologie à 100 impulsions, et toutes les valeurs distantes sont insérées avec `textContent`.
 
+### Course Morse
+
+Sur la station, entrez chacun un indicatif, rejoignez le même canal puis ouvrez **Course Morse → Rejoindre la course**. À partir de deux joueurs, choisissez une lettre, un mot court, moyen ou long, ou une phrase. Après trois secondes de décompte, le serveur révèle la même cible à tous.
+
+Maintenez Espace ou utilisez le KEY pour envoyer. Les joueurs émettent en parallèle. Le serveur compare le décodage complet, espaces inclus, et valide le premier essai correct dans les deux minutes. **Effacer l’essai** permet de recommencer pendant la manche. Les victoires restent visibles tant que les joueurs sont dans le salon. **Quitter la course** rend le KEY à la radio.
+
+Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` avec `{ level }`, `race:reset` et `race:key`. Ce dernier reçoit les mêmes états bruts que `key:state`, avec la même séquence de session. Le serveur diffuse `race:state` sur le canal et envoie `race:progress` uniquement au joueur concerné.
+
 ## Essai à deux fenêtres ou deux appareils
 
 1. Lancer `npm run dev`, puis ouvrir deux fenêtres sur `http://localhost:3000/communication.html`.

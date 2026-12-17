@@ -75,13 +75,38 @@
           <p class="metrics"><span id="precision">Précision —</span><span id="effective-wpm">Vitesse —</span></p>
         </section>
 
+        <details class="panel race-panel" id="race">
+          <summary><strong>Course Morse</strong><span id="race-badge">0 joueur</span></summary>
+          <p>Un défi commun, un départ simultané. Le premier à envoyer la cible correctement avec le KEY gagne.</p>
+          <div class="race-actions">
+            <button type="button" class="quiet" id="race-join" disabled>Rejoindre la course</button>
+            <label for="race-level">Niveau</label>
+            <select id="race-level" disabled>
+              <option value="letter">Une lettre</option>
+              <option value="short">Mot court · 2 à 3 lettres</option>
+              <option value="medium">Mot moyen · 4 à 6 lettres</option>
+              <option value="long">Mot long · 7 à 10 lettres</option>
+              <option value="phrase">Une phrase</option>
+            </select>
+            <button type="button" class="quiet" id="race-start" disabled>Lancer la manche</button>
+          </div>
+          <p id="race-status" role="status">Rejoignez un canal pour jouer.</p>
+          <div class="race-board hidden" id="race-board">
+            <div class="race-clock" id="race-clock" role="timer"></div>
+            <div class="race-field"><span class="overline">À envoyer</span><output id="race-target">—</output></div>
+            <div class="race-field hidden" id="race-attempt"><span class="overline">Votre envoi</span><output id="race-decoded">—</output></div>
+            <button type="button" class="quiet hidden" id="race-reset">Effacer l’essai</button>
+          </div>
+          <ul class="race-players" id="race-players" aria-label="Joueurs et victoires"></ul>
+        </details>
+
         <section class="panel transmitter">
           <div class="panel-head">
             <div><span class="overline">Émission</span><h2><i class="activity tx" id="tx-light" aria-hidden="true"></i> TX</h2></div>
             <strong id="busy-label" data-status="offline" role="status">Canal indisponible</strong>
           </div>
           <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
-          <p class="key-note">La vitesse d’émission est verrouillée jusqu’à la libération du canal.</p>
+          <p class="key-note" id="key-note">La vitesse d’émission est verrouillée jusqu’à la libération du canal.</p>
         </section>
       </div>
 

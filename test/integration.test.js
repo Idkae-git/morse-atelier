@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { io as createClient } from "socket.io-client";
 import { createMorseServer } from "../server/app.js";
+import { MORSE } from "../server/morse-alphabet.js";
 
 const once = (socket, event, timeout = 2500) => new Promise((resolve, reject) => {
   const timer = setTimeout(() => { socket.off(event, handler); reject(new Error(`Timeout: ${event}`)); }, timeout);
@@ -42,6 +43,139 @@ function key(station, state, advance = 0, extra = {}) {
   station.clock += advance;
   station.client.emit("key:state", { state, timestamp: station.clock, sequence: ++station.sequence, sessionId: station.session.sessionId, ...extra });
 }
+
+function raceKey(station, state, advance = 0) {
+  station.clock += advance;
+  station.client.emit("race:key", { state, timestamp: station.clock, sequence: ++station.sequence, sessionId: station.session.sessionId });
+}
+
+async function enterRace(station, count) {
+  const joined = waitFor(station.client, "race:state", (race) => race.players.length === count);
+  station.client.emit("race:join");
+  return joined;
+}
+
+function sendRaceText(station, text) {
+  for (const [wordIndex, word] of text.split(" ").entries()) {
+    for (const [letterIndex, letter] of [...word].entries()) {
+      for (const [markIndex, mark] of [...MORSE[letter]].entries()) {
+        const gap = markIndex ? 100 : letterIndex ? 300 : wordIndex ? 700 : 100;
+        raceKey(station, 1, gap);
+        raceKey(station, 0, mark === "." ? 100 : 300);
+      }
+    }
+  }
+}
+
+test("race has a shared countdown, private simultaneous attempts and one winner", async (t) => {
+  const { connect } = await setup(t, { raceCountdownMs: 120, pickRacePrompt: () => "E" });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const listener = await connect("LISTENER");
+  await enterRace(alice, 1);
+  const solo = waitFor(alice.client, "protocol:error", (error) => error.code === "RACE_NEEDS_PLAYERS");
+  alice.client.emit("race:start", { level: "letter" });
+  await solo;
+  await enterRace(bob, 2);
+
+  const count = waitFor(alice.client, "race:state", (race) => race.phase === "countdown");
+  const active = Promise.all([alice, bob].map(({ client }) => waitFor(client, "race:state", (race) => race.phase === "active")));
+  alice.client.emit("race:start", { level: "letter" });
+  assert.equal((await count).target, null);
+  raceKey(alice, 1);
+  raceKey(alice, 0, 100);
+  for (const race of await active) assert.equal(race.target, "E");
+
+  const received = [];
+  listener.client.on("race:progress", (event) => received.push(event));
+  listener.client.on("signal:state", (event) => received.push(event));
+  const finished = Promise.all([alice, bob, listener].map(({ client }) => waitFor(client, "race:state", (race) => race.phase === "finished")));
+  const wrong = waitFor(bob.client, "race:progress", (progress) => progress.decoded === "T");
+  raceKey(bob, 1);
+  raceKey(alice, 1, 100);
+  raceKey(bob, 0, 300);
+  raceKey(alice, 0, 100);
+  await wrong;
+  for (const race of await finished) {
+    assert.equal(race.result.stationId, alice.joined.id);
+    assert.equal(race.result.reason, "winner");
+    assert.equal(race.players.find((player) => player.id === alice.joined.id).wins, 1);
+  }
+  assert.deepEqual(received, []);
+
+  const leave = waitFor(alice.client, "race:state", (race) => race.players.length === 1);
+  alice.client.emit("race:leave");
+  await leave;
+  const radio = waitFor(listener.client, "signal:state", (event) => event.state === 1);
+  key(alice, 1, 100);
+  assert.equal((await radio).stationId, alice.joined.id);
+  key(alice, 0, 100);
+});
+
+test("race compares whole phrases, rejects incorrect spacing and allows a retry", async (t) => {
+  const choose = (prompts) => prompts[0];
+  const { connect } = await setup(t, { raceCountdownMs: 10, maxEventsPerSecond: 1000, pickRacePrompt: choose });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  await enterRace(alice, 1);
+  await enterRace(bob, 2);
+  const active = waitFor(alice.client, "race:state", (race) => race.phase === "active");
+  alice.client.emit("race:start", { level: "phrase" });
+  const { target } = await active;
+  assert.match(target, / /);
+
+  const wrongText = target.replaceAll(" ", "");
+  const wrong = waitFor(alice.client, "race:progress", (progress) => progress.decoded === wrongText);
+  sendRaceText(alice, wrongText);
+  await wrong;
+  const reset = waitFor(alice.client, "race:progress", (progress) => progress.decoded === "");
+  alice.client.emit("race:reset");
+  await reset;
+  const finish = waitFor(bob.client, "race:state", (race) => race.phase === "finished");
+  sendRaceText(alice, target);
+  assert.equal((await finish).result.stationId, alice.joined.id);
+});
+
+test("race events stay in their channel and a departure ends the countdown", async (t) => {
+  const { connect } = await setup(t, { raceCountdownMs: 1000 });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const outsider = await connect("OUTSIDER");
+  const created = waitFor(alice.client, "channel:status", (event) => event.joined && event.channelId !== "general");
+  alice.client.emit("channel:create", { name: "Course", private: true, code: "morse-73" });
+  const { channelId } = await created;
+  const moved = waitFor(bob.client, "channel:status", (event) => event.joined && event.channelId === channelId);
+  bob.client.emit("channel:join", { channelId, code: "morse-73" });
+  await moved;
+  const leaked = [];
+  outsider.client.on("race:state", (race) => leaked.push(race));
+  await enterRace(alice, 1);
+  await enterRace(bob, 2);
+  const countdown = waitFor(alice.client, "race:state", (race) => race.phase === "countdown");
+  alice.client.emit("race:start", { level: "short" });
+  await countdown;
+  const cancelled = waitFor(alice.client, "race:state", (race) => race.phase === "finished");
+  bob.client.disconnect();
+  const race = await cancelled;
+  assert.equal(race.result.reason, "players_left");
+  assert.equal(race.target, null);
+  assert.deepEqual(leaked, []);
+});
+
+test("race expires and supports a rematch with a different prompt", async (t) => {
+  const { connect } = await setup(t, { raceCountdownMs: 10, raceRoundMs: 80, pickRacePrompt: (prompts) => prompts[0] });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  await enterRace(alice, 1);
+  await enterRace(bob, 2);
+  const expired = waitFor(bob.client, "race:state", (race) => race.phase === "finished");
+  bob.client.emit("race:start", { level: "medium" });
+  const first = await expired;
+  assert.equal(first.result.reason, "timeout");
+  const active = waitFor(alice.client, "race:state", (race) => race.phase === "active");
+  alice.client.emit("race:start", { level: "medium" });
+  assert.notEqual((await active).target, first.target);
+});
 
 test("two clients exchange KEY state and server-decoded E", async (t) => {
   const { connect } = await setup(t);
