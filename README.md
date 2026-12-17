@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Ouvrir <http://localhost:3000>. La station réseau se trouve sur <http://localhost:3000/communication.html>.
+Ouvrir <http://localhost:3000>. La station réseau se trouve sur <http://localhost:3000/communication.html> et la Course Morse sur <http://localhost:3000/race.html>.
 
 Autres commandes :
 
@@ -26,6 +26,8 @@ L'atelier `index.html` reste utilisable directement, sans serveur et sans résea
 
 - `index.html` : les trois modes d'entraînement autonomes d'origine ; seul un lien vers la station a été ajouté.
 - `communication.html`, `communication.css`, `communication.js` : poste opérateur natif, capture du KEY et Web Audio.
+- `race.html`, `race.css`, `race.js` : interface de jeu séparée et gestion du salon.
+- `live-key.js` : saisie et audio du KEY partagés par la radio et le jeu.
 - `server/app.js` : Express, en-têtes de sécurité et liste fermée des fichiers web servis.
 - `server/realtime.js` : stations, validation du protocole Socket.IO, séquences, débit et coordination des modules.
 - `server/channel-manager.js` : canaux en mémoire, codes privés hachés, présence et verrou half-duplex atomique.
@@ -34,7 +36,7 @@ L'atelier `index.html` reste utilisable directement, sans serveur et sans résea
 - `server/protocol.js` : validation stricte des payloads.
 - `test/` : tests du moteur, du réseau et contrôles statiques de non-régression de l'atelier.
 
-Express ne publie pas un répertoire entier : seuls les trois documents web, la feuille de style, le script client et le client Socket.IO sont accessibles. Les fichiers `.env`, serveur, tests et configuration ne sont donc pas servis.
+Express sert les trois pages et leurs ressources client depuis une liste explicite. Les fichiers `.env`, serveur, tests et configuration ne sont donc pas servis.
 
 ## Protocole réseau
 
@@ -79,9 +81,9 @@ Le mode « Écoute réelle » masque la chronologie, le Morse et le texte du RX 
 
 ### Course Morse
 
-Sur la station, entrez chacun un indicatif, rejoignez le même canal puis ouvrez **Course Morse → Rejoindre la course**. À partir de deux joueurs, choisissez une lettre, un mot court, moyen ou long, ou une phrase. Après trois secondes de décompte, le serveur révèle la même cible à tous.
+Ouvrez **Course Morse** depuis l’atelier ou la station. Entrez chacun un indicatif, choisissez le même canal dans **Salon** puis cliquez sur **Rejoindre la course**. À partir de deux joueurs, choisissez une lettre, un mot court, moyen ou long, ou une phrase. Après trois secondes de décompte, le serveur révèle la même cible à tous.
 
-Maintenez Espace ou utilisez le KEY pour envoyer. Les joueurs émettent en parallèle. Le serveur compare le décodage complet, espaces inclus, et valide le premier essai correct dans les deux minutes. **Effacer l’essai** permet de recommencer pendant la manche. Les victoires restent visibles tant que les joueurs sont dans le salon. **Quitter la course** rend le KEY à la radio.
+Maintenez Espace ou utilisez le KEY pour envoyer. Les joueurs émettent en parallèle. Le serveur compare le décodage complet, espaces inclus, et valide le premier essai correct dans les deux minutes. **Effacer l’essai** permet de recommencer pendant la manche. Les victoires restent visibles tant que les joueurs sont dans le salon. Le lien **Station en direct** permet de revenir à la radio.
 
 Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` avec `{ level }`, `race:reset` et `race:key`. Ce dernier reçoit les mêmes états bruts que `key:state`, avec la même séquence de session. Le serveur diffuse `race:state` sur le canal et envoie `race:progress` uniquement au joueur concerné.
 

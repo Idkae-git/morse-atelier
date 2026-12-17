@@ -1,11 +1,13 @@
+import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
+
 const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
+const sendKey = createKeySender(socket, "key:state");
 const $ = (selector) => document.querySelector(selector);
 const state = {
-  stationId: null, sessionId: null, sequence: 0, callsign: "", joined: false,
+  stationId: null, callsign: "", joined: false,
   channelId: null, channels: [], stations: [], busy: true, transmitter: null,
-  activeInput: null, keyEvent: null, currentTransmission: null, audioContext: null,
-  localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null,
-  race: null, raceTimer: null
+  currentTransmission: null, audioContext: null,
+  localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null
 };
 const settings = {
   wpm: Number(localStorage.getItem("morse-live-wpm")) || 12,
@@ -66,15 +68,8 @@ function setConnection(online, label) {
 }
 function updateKeyAvailability() {
   const ownTransmission = state.transmitter?.id === state.stationId;
-  const racing = racePlayer();
-  const roundActive = state.race?.phase === "active";
-  const canSend = racing ? roundActive : !state.busy || ownTransmission;
-  const available = socket.connected && state.joined && state.channelId && canSend;
+  const available = socket.connected && state.joined && state.channelId && (!state.busy || ownTransmission);
   $("#key").disabled = !available;
-  $("#wpm").disabled = ownTransmission || playerInRound();
-  $("#key-note").textContent = racing
-    ? "Le KEY envoie votre essai dans la course. Quittez la course pour revenir à la radio."
-    : "La vitesse d’émission est verrouillée jusqu’à la libération du canal.";
   const badge = $("#busy-label");
   if (!socket.connected) {
     badge.dataset.status = "offline";
@@ -82,9 +77,6 @@ function updateKeyAvailability() {
   } else if (!state.channelId) {
     badge.dataset.status = "offline";
     badge.textContent = "Rejoignez un canal";
-  } else if (racing) {
-    badge.dataset.status = roundActive ? "ready" : "offline";
-    badge.textContent = roundActive ? "Course en cours" : "Course Morse · en attente";
   } else if (ownTransmission) {
     badge.dataset.status = "tx";
     badge.textContent = "En émission";
@@ -95,73 +87,6 @@ function updateKeyAvailability() {
     badge.dataset.status = "ready";
     badge.textContent = "Canal libre";
   }
-}
-const racePlayer = () => state.race?.players.some((player) => player.id === state.stationId) ?? false;
-const playerInRound = () => racePlayer() && ["countdown", "active"].includes(state.race.phase);
-
-function renderRace() {
-  const race = state.race;
-  const players = race?.players ?? [];
-  const phase = race?.phase ?? "waiting";
-  const playing = racePlayer();
-  const inRound = phase === "active" || phase === "countdown";
-  const joined = socket.connected && state.joined && state.channelId;
-  const canStart = joined && playing && !inRound && players.length >= 2;
-  const join = $("#race-join");
-  join.disabled = !joined || (inRound && !playing);
-  join.textContent = playing ? "Quitter la course" : "Rejoindre la course";
-  $("#race-level").disabled = !canStart;
-  $("#race-start").disabled = !canStart;
-  $("#race-badge").textContent = `${players.length} joueur${players.length > 1 ? "s" : ""}`;
-  $("#race-board").classList.toggle("hidden", phase === "waiting");
-  $("#race-attempt").classList.toggle("hidden", !playing || phase === "countdown");
-  $("#race-reset").classList.toggle("hidden", !playing || phase !== "active");
-  $("#race-target").textContent = race?.target ?? "—";
-
-  const statuses = {
-    waiting: players.length < 2 ? "En attente d’au moins deux joueurs." : "Choisissez un niveau pour lancer la manche.",
-    countdown: "Préparez-vous. La cible sera révélée au départ.",
-    active: playing ? "Partez ! Utilisez le KEY pour envoyer la cible." : "Manche en cours. Vous pourrez rejoindre la suivante."
-  };
-  let message = statuses[phase];
-  if (!joined) message = "Rejoignez un canal pour jouer.";
-  else if (phase === "finished") {
-    const result = race.result;
-    if (result.reason === "winner") {
-      const time = (result.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-      message = result.stationId === state.stationId
-        ? `Vous gagnez en ${time} s !`
-        : `${result.callsign} gagne en ${time} s.`;
-    } else {
-      message = result.reason === "players_left" ? "Manche arrêtée faute de joueurs." : "Temps écoulé. Aucun envoi correct.";
-    }
-  }
-  $("#race-status").textContent = message;
-  $("#race-players").replaceChildren(...players.map((player) => {
-    const item = document.createElement("li");
-    const you = player.id === state.stationId ? " · vous" : "";
-    item.textContent = `${player.callsign}${you} · ${player.wins} victoire${player.wins > 1 ? "s" : ""}`;
-    return item;
-  }));
-  updateKeyAvailability();
-}
-
-function updateRaceClock(remainingMs) {
-  clearInterval(state.raceTimer);
-  const clock = $("#race-clock");
-  if (!Number.isFinite(remainingMs)) {
-    clock.textContent = "";
-    return;
-  }
-  const deadline = performance.now() + remainingMs;
-  const prefix = state.race.phase === "countdown" ? "Départ dans" : "Temps restant";
-  const tick = () => {
-    const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    clock.textContent = `${prefix} ${seconds} s`;
-    if (!seconds) clearInterval(state.raceTimer);
-  };
-  tick();
-  if (remainingMs > 0) state.raceTimer = setInterval(tick, 150);
 }
 function text(element, value) { element.textContent = value; }
 
@@ -178,34 +103,17 @@ function ensureAudio() {
 }
 function createVoice(startAt) {
   if (!settings.sound) return null;
-  const context = ensureAudio();
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(settings.tone, startAt);
-  gain.gain.setValueAtTime(0, startAt);
-  gain.gain.linearRampToValueAtTime(settings.volume / 100 * 0.35, startAt + 0.008);
-  oscillator.connect(gain).connect(context.destination);
-  oscillator.start(startAt);
-  return { oscillator, gain, startAt, stopped: false };
-}
-function stopVoice(voice, when) {
-  if (!voice || voice.stopped || !state.audioContext) return;
-  voice.stopped = true;
-  const at = Math.max(when, state.audioContext.currentTime);
-  voice.gain.gain.cancelScheduledValues(at);
-  voice.gain.gain.setTargetAtTime(0, at, 0.006);
-  try { voice.oscillator.stop(at + 0.035); } catch { /* already stopped */ }
+  return startKeyTone(ensureAudio(), settings, startAt);
 }
 function stopAllAudio() {
-  stopVoice(state.localVoice, state.audioContext?.currentTime || 0);
+  stopKeyTone(state.localVoice);
   state.localVoice = null;
-  for (const voice of state.remoteVoices.values()) stopVoice(voice, state.audioContext?.currentTime || 0);
+  for (const voice of state.remoteVoices.values()) stopKeyTone(voice);
   state.remoteVoices.clear();
   state.audioTimelines.clear();
 }
 function playRemoteSignal(event) {
-  if (!settings.sound || event.stationId === state.stationId || playerInRound()) return;
+  if (!settings.sound || event.stationId === state.stationId) return;
   const context = ensureAudio();
   let timeline = state.audioTimelines.get(event.transmissionId);
   if (!timeline) {
@@ -215,45 +123,27 @@ function playRemoteSignal(event) {
   const scheduled = event.forced ? context.currentTime : Math.max(context.currentTime + 0.004, timeline.audioOrigin + (event.timestamp - timeline.senderOrigin) / 1000);
   if (event.state === 1) {
     const old = state.remoteVoices.get(event.transmissionId);
-    stopVoice(old, context.currentTime);
+    stopKeyTone(old);
     state.remoteVoices.set(event.transmissionId, createVoice(scheduled));
   } else {
-    stopVoice(state.remoteVoices.get(event.transmissionId), scheduled);
+    stopKeyTone(state.remoteVoices.get(event.transmissionId), scheduled);
     state.remoteVoices.delete(event.transmissionId);
   }
 }
 
-function emitKey(keyState) {
-  if (!socket.connected || !state.sessionId) return;
-  socket.emit(state.keyEvent, { state: keyState, timestamp: performance.now(), sequence: ++state.sequence, sessionId: state.sessionId });
-}
-function typingTarget() {
-  const active = document.activeElement;
-  return active !== $("#key") && active?.matches("input, textarea, select, button, summary, a, #timeline");
-}
-function keyDown(source) {
-  if (state.activeInput || $("#key").disabled) return;
-  state.activeInput = source;
-  state.keyEvent = racePlayer() ? "race:key" : "key:state";
-  ensureAudio();
-  state.localVoice = createVoice(state.audioContext.currentTime);
-  $("#key").classList.add("pressed");
-  $("#tx-light").classList.add("active");
-  emitKey(1);
-}
-function keyUp(source, force = false) {
-  if (!state.activeInput || (!force && state.activeInput !== source)) return;
-  emitKey(0);
-  stopLocalKey();
-}
-function stopLocalKey() {
-  stopVoice(state.localVoice, state.audioContext?.currentTime || 0);
-  state.localVoice = null;
-  state.activeInput = null;
-  state.keyEvent = null;
-  $("#key").classList.remove("pressed");
-  $("#tx-light").classList.remove("active");
-}
+const radioKey = bindMorseKey($("#key"), {
+  onPress() {
+    sendKey(1);
+    if (settings.sound) state.localVoice = createVoice();
+    $("#tx-light").classList.add("active");
+  },
+  onRelease(send) {
+    if (send) sendKey(0);
+    stopKeyTone(state.localVoice);
+    state.localVoice = null;
+    $("#tx-light").classList.remove("active");
+  }
+});
 
 function renderChannels() {
   const container = $("#channel-list");
@@ -270,7 +160,7 @@ function renderChannels() {
     button.append(name, meta);
     button.addEventListener("click", () => {
       if (channel.id === state.channelId) return;
-      keyUp(state.activeInput, true);
+      radioKey.release();
       const code = channel.private ? $("#private-join-code").value : "";
       socket.emit("channel:join", { channelId: channel.id, code });
     });
@@ -358,7 +248,6 @@ function addLog(event) {
 
 socket.on("connect", () => {
   setConnection(true, "Serveur connecté");
-  renderRace();
   const saved = (localStorage.getItem("morse-live-callsign") || "").trim();
   if (saved) { $("#callsign").value = saved; socket.emit("station:join", { callsign: saved }); }
   clearInterval(state.pingTimer);
@@ -368,33 +257,23 @@ socket.on("connect", () => {
   }, 3000);
 });
 socket.on("disconnect", () => {
-  state.joined = false; state.channelId = null; state.sessionId = null; state.sequence = 0;
+  state.joined = false; state.channelId = null; state.stationId = null;
   state.transmitter = null;
-  state.race = null;
+  $("#wpm").disabled = false;
   setConnection(false, "Reconnexion…");
-  stopLocalKey();
+  radioKey.cancel();
   stopAllAudio();
-  updateRaceClock(null);
-  renderRace();
   clearInterval(state.pingTimer);
 });
-socket.on("station:session", (session) => { state.stationId = session.stationId; state.sessionId = session.sessionId; state.sequence = session.sequence; });
 socket.on("station:joined", (station) => {
   state.joined = true; state.stationId = station.id; state.callsign = station.callsign; state.channelId = station.channelId;
-  state.sessionId = station.sessionId; $("#header-callsign").textContent = station.callsign;
-  socket.emit("station:settings", { wpm: settings.wpm }); renderRace();
+  $("#header-callsign").textContent = station.callsign;
+  socket.emit("station:settings", { wpm: settings.wpm }); updateKeyAvailability();
 });
 socket.on("channel:list", (channels) => { state.channels = channels; renderChannels(); });
 socket.on("station:list", (stations) => { state.stations = stations; renderStations(); });
 socket.on("channel:status", (status) => {
-  if (status.joined) {
-    state.channelId = status.channelId;
-    state.race = null;
-    updateRaceClock(null);
-    $("#race-decoded").textContent = "—";
-    resetReception();
-    renderRace();
-  }
+  if (status.joined) { state.channelId = status.channelId; resetReception(); }
   if (status.channelId !== state.channelId) return;
   state.busy = status.busy; state.transmitter = status.transmitter;
   const channel = state.channels.find((item) => item.id === state.channelId);
@@ -412,40 +291,16 @@ socket.on("signal:pulse", appendPulse);
 socket.on("signal:decoded", renderDecoded);
 socket.on("transmission:end", (event) => {
   renderDecoded(event); addLog(event); $("#rx-light").classList.remove("active"); $("#rx-callsign").textContent = "En attente";
-  const voice = state.remoteVoices.get(event.transmissionId); stopVoice(voice, state.audioContext?.currentTime || 0);
+  const voice = state.remoteVoices.get(event.transmissionId); stopKeyTone(voice);
   state.remoteVoices.delete(event.transmissionId); state.audioTimelines.delete(event.transmissionId); state.currentTransmission = null;
   if (event.stationId === state.stationId) {
-    if (state.keyEvent === "key:state") stopLocalKey();
-  }
-});
-socket.on("race:state", (race) => {
-  const previousPhase = state.race?.phase;
-  state.race = race;
-  if (race.phase !== previousPhase && race.phase === "countdown") {
-    $("#race-decoded").textContent = "—";
-    $("#race-level").value = race.level;
-    if (racePlayer()) stopAllAudio();
-  }
-  if (state.keyEvent === "race:key" && (race.phase !== "active" || !racePlayer())) stopLocalKey();
-  updateRaceClock(race.remainingMs);
-  renderRace();
-  if (race.phase === "active" && previousPhase !== "active" && racePlayer()) {
-    $("#race").open = true;
-    if (document.activeElement === document.body || document.activeElement?.closest("#race")) {
-      $("#key").focus({ preventScroll: true });
-    }
-  }
-});
-socket.on("race:progress", ({ decoded, interrupted }) => {
-  $("#race-decoded").textContent = decoded || "—";
-  if (interrupted) {
-    if (state.keyEvent === "race:key") stopLocalKey();
-    showError("Essai interrompu. Relâchez le KEY et recommencez.");
+    $("#wpm").disabled = false;
+    radioKey.cancel();
   }
 });
 socket.on("protocol:error", (error) => {
   showError(`${error.code} · ${error.message}`);
-  if (["KEY_ALREADY_DOWN", "KEY_ALREADY_UP", "INVALID_TIMESTAMP", "INVALID_DURATION", "TIMESTAMP_DRIFT", "SEQUENCE_GAP"].includes(error.code)) keyUp(state.activeInput, true);
+  if (["KEY_ALREADY_DOWN", "KEY_ALREADY_UP", "INVALID_TIMESTAMP", "INVALID_DURATION", "TIMESTAMP_DRIFT", "SEQUENCE_GAP"].includes(error.code)) radioKey.release();
 });
 
 $("#station-form").addEventListener("submit", (event) => {
@@ -457,30 +312,7 @@ $("#channel-create-form").addEventListener("submit", (event) => {
   event.preventDefault(); const isPrivate = $("#channel-private").checked;
   socket.emit("channel:create", { name: $("#channel-name").value.trim(), private: isPrivate, code: isPrivate ? $("#channel-code").value : "" });
 });
-$("#race-join").addEventListener("click", () => {
-  if (!socket.connected) return;
-  keyUp(state.activeInput, true);
-  socket.emit(racePlayer() ? "race:leave" : "race:join");
-});
-$("#race-start").addEventListener("click", () => {
-  if (socket.connected) socket.emit("race:start", { level: $("#race-level").value });
-});
-$("#race-reset").addEventListener("click", () => {
-  if (!socket.connected) return;
-  keyUp(state.activeInput, true);
-  socket.emit("race:reset");
-  $("#key").focus({ preventScroll: true });
-});
-const keyButton = $("#key");
-keyButton.addEventListener("pointerdown", (event) => { if (event.button !== 0) return; event.preventDefault(); keyButton.setPointerCapture(event.pointerId); keyDown(`pointer:${event.pointerId}`); });
-keyButton.addEventListener("pointerup", (event) => keyUp(`pointer:${event.pointerId}`));
-keyButton.addEventListener("pointercancel", (event) => keyUp(`pointer:${event.pointerId}`, true));
-keyButton.addEventListener("lostpointercapture", () => keyUp(state.activeInput, true));
-document.addEventListener("keydown", (event) => { if (event.code === "Space" && !typingTarget()) { event.preventDefault(); if (!event.repeat) keyDown("keyboard"); } });
-document.addEventListener("keyup", (event) => { if (event.code === "Space" && state.activeInput === "keyboard") { event.preventDefault(); keyUp("keyboard"); } });
-window.addEventListener("blur", () => keyUp(state.activeInput, true));
-document.addEventListener("visibilitychange", () => { if (document.hidden) keyUp(state.activeInput, true); });
-window.addEventListener("pagehide", () => { keyUp(state.activeInput, true); stopAllAudio(); });
+window.addEventListener("pagehide", stopAllAudio);
 $("#audio-unlock").addEventListener("click", () => { stopAllAudio(); ensureAudio(); });
 $("#real-listening").addEventListener("change", (event) => {
   document.body.classList.toggle("real-listening", event.target.checked);
@@ -550,4 +382,4 @@ $("#reset-display").addEventListener("click", () => {
   }
   timeline.scrollLeft = timeline.scrollWidth;
 });
-renderRace();
+updateKeyAvailability();

@@ -44,6 +44,7 @@
     .status::before { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); content: ""; box-shadow: 0 0 12px #c7f36b80; }
     .station-link { padding: 9px 12px; border: 1px solid #48563c; border-radius: 10px; color: var(--accent); background: #202a1b; font-size: 12px; font-weight: 750; text-decoration: none; }
     .station-link:hover { border-color: var(--accent); }
+    .live-links { display: flex; flex-wrap: wrap; gap: 8px; }
     .intro { max-width: 620px; margin-bottom: 32px; }
     .eyebrow { margin: 0 0 12px; color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(32px, 6vw, 52px); line-height: 1.05; letter-spacing: -.045em; }
@@ -160,7 +161,7 @@
 
     @media (max-width: 560px) {
       .shell { width: min(100% - 24px, 940px); padding-top: 26px; }
-      .topline { margin-bottom: 34px; }
+      .topline { flex-wrap: wrap; gap: 12px; margin-bottom: 34px; }
       .status { font-size: 0; }
       .mode-head h2 { font-size: 18px; }
       .score { padding: 7px 8px; font-size: 11px; }
@@ -182,7 +183,10 @@
     <header class="topline">
       <div class="brand"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></div>
       <div class="status">Entraînement hors ligne</div>
-      <a class="station-link" href="communication.html">Station en direct →</a>
+      <nav class="live-links" aria-label="Modes en ligne">
+        <a class="station-link" href="communication.html">Station en direct →</a>
+        <a class="station-link" href="race.html">Course Morse →</a>
+      </nav>
     </header>
 
     <section class="intro">

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>Course Morse — Jeu multijoueur</title>
+  <link rel="stylesheet" href="communication.css">
+  <link rel="stylesheet" href="race.css">
+</head>
+<body>
+  <main class="shell race-shell">
+    <header class="topline">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
+      <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
+      <nav class="race-nav" aria-label="Modes Morse">
+        <a class="quiet" href="index.html">Entraînement</a>
+        <a class="quiet" href="communication.html">Station en direct</a>
+      </nav>
+    </header>
+
+    <section class="intro">
+      <h1>Course Morse</h1>
+      <p>Retrouvez vos adversaires dans le même canal. Au départ, le premier à envoyer la cible correctement gagne.</p>
+    </section>
+    <div class="alert" id="alert" role="alert" hidden></div>
+
+    <div class="race-layout">
+      <aside class="panel race-lobby" aria-labelledby="lobby-title">
+        <div class="panel-head"><h2 id="lobby-title">Salon</h2><span class="channel-state" id="channel-state">Hors canal</span></div>
+        <form id="station-form">
+          <label for="callsign">Votre indicatif</label>
+          <div class="inline">
+            <input id="callsign" maxlength="16" minlength="2" autocomplete="nickname" placeholder="F4ABC" required>
+            <button type="submit" id="station-enter" disabled>Entrer</button>
+          </div>
+        </form>
+
+        <details id="race-channels">
+          <summary>Changer de canal</summary>
+          <form id="channel-form">
+            <label for="channel-select">Canal</label>
+            <select id="channel-select" required disabled></select>
+            <div id="channel-password" hidden>
+              <label for="channel-code">Code du canal</label>
+              <input id="channel-code" type="password" maxlength="32" autocomplete="off">
+            </div>
+            <button class="quiet" id="channel-join" type="submit" disabled>Rejoindre ce canal</button>
+          </form>
+        </details>
+
+        <details>
+          <summary>Créer un canal privé</summary>
+          <form id="channel-create-form">
+            <label for="new-channel-name">Nom du canal</label>
+            <input id="new-channel-name" minlength="2" maxlength="24" required>
+            <label for="new-channel-code">Code à partager</label>
+            <input id="new-channel-code" type="password" minlength="4" maxlength="32" autocomplete="off" required>
+            <button class="quiet" id="channel-create" type="submit" disabled>Créer le canal</button>
+          </form>
+        </details>
+
+        <div class="race-player-section">
+          <h3 id="players-title">Joueurs <output id="race-badge">0</output></h3>
+          <p class="muted" id="race-empty">Aucun joueur pour le moment.</p>
+          <ul class="race-players" id="race-players" aria-labelledby="players-title"></ul>
+          <button type="button" class="quiet" id="race-join" disabled>Rejoindre la course</button>
+        </div>
+      </aside>
+
+      <section class="panel race-game" aria-labelledby="game-title">
+        <div class="panel-head"><h2 id="game-title">Manche</h2><span id="race-clock" class="race-clock" role="timer" hidden></span></div>
+        <div class="race-controls">
+          <div>
+            <label for="race-level">Niveau</label>
+            <select id="race-level" disabled>
+              <option value="letter">Une lettre</option>
+              <option value="short">Mot court · 2 à 3 lettres</option>
+              <option value="medium">Mot moyen · 4 à 6 lettres</option>
+              <option value="long">Mot long · 7 à 10 lettres</option>
+              <option value="phrase">Une phrase</option>
+            </select>
+          </div>
+          <button type="button" class="race-primary" id="race-start" disabled>Lancer la manche</button>
+        </div>
+        <p id="race-status" role="status">Entrez votre indicatif pour jouer.</p>
+
+        <div class="race-board" id="race-board">
+          <div class="race-target-field">
+            <span class="overline">À envoyer</span>
+            <output id="race-target">—</output>
+          </div>
+          <div class="race-attempt" id="race-attempt">
+            <div>
+              <span class="overline">Votre envoi</span>
+              <output id="race-decoded">—</output>
+            </div>
+            <button type="button" class="quiet" id="race-reset" disabled>Effacer l’essai</button>
+          </div>
+        </div>
+
+        <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
+        <div class="key-settings">
+          <div class="range-control"><label for="wpm">Vitesse d’émission</label><span><output id="wpm-value" for="wpm">12</output> WPM</span><input id="wpm" type="range" min="5" max="40" value="12"></div>
+          <label class="check"><input id="sound-enabled" type="checkbox" checked> Son du KEY</label>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="race.js"></script>
+</body>
+</html>
