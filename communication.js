@@ -1,4 +1,5 @@
 import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
+import { createMorseTimeline } from "./live-timeline.js";
 
 const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
 const sendKey = createKeySender(socket, "key:state");
@@ -19,15 +20,11 @@ const settings = {
 const stationThemes = {
   atelier: "#c7f36b", amber: "#ffc166", blue: "#7dd3fc", violet: "#c4b5fd", mono: "#e5e7eb"
 };
-const silenceLabels = {
-  signal: "Silence dans la lettre",
-  letter: "Espace entre lettres",
-  word: "Espace entre mots"
-};
 const themeSelect = $("#station-theme");
 const appearancePanel = $("#station-appearance");
 const accentInput = $("#station-accent");
 const timeline = $("#timeline");
+const receptionTimeline = createMorseTimeline(timeline, "Les impulsions reçues apparaîtront ici.");
 const displayControls = document.querySelectorAll("[data-display]");
 const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
 let customAccent = /^#[0-9a-f]{6}$/i.test(savedAccent) ? savedAccent : stationThemes.atelier;
@@ -181,52 +178,9 @@ function renderStations() {
   }
 }
 function resetReception() {
-  timeline.replaceChildren(Object.assign(document.createElement("span"), { className: "muted", textContent: "Les impulsions reçues apparaîtront ici." }));
+  receptionTimeline.reset();
   $("#decoded-morse").textContent = "—"; $("#decoded-text").textContent = "—";
   $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
-}
-function durationLabel(duration) {
-  const label = document.createElement("span");
-  label.className = "stage-duration";
-  label.textContent = `${Math.round(duration)} ms`;
-  return label;
-}
-
-function appendPulse({ gapBefore, mark, duration }) {
-  if (timeline.querySelector(".muted")) timeline.replaceChildren();
-  const step = document.createElement("span");
-  step.className = "timeline-step";
-  if (gapBefore && Object.hasOwn(silenceLabels, gapBefore.kind)) {
-    const gap = document.createElement("span");
-    const description = `${silenceLabels[gapBefore.kind]} · ${Math.round(gapBefore.duration)} ms`;
-    gap.className = `silence ${gapBefore.kind}`;
-    gap.title = description;
-    gap.setAttribute("role", "img");
-    gap.setAttribute("aria-label", description);
-    const gapLabel = document.createElement("span");
-    gapLabel.className = "silence-label";
-    if (gapBefore.kind === "letter") gapLabel.textContent = "Lettre";
-    if (gapBefore.kind === "word") gapLabel.textContent = "Mot";
-    gapLabel.append(durationLabel(gapBefore.duration));
-    gap.append(gapLabel);
-    step.append(gap);
-  }
-  const dash = mark === "-";
-  const pulse = document.createElement("span");
-  const description = `${dash ? "Trait" : "Point"} · ${Math.round(duration)} ms`;
-  pulse.className = dash ? "pulse dah" : "pulse";
-  pulse.title = description;
-  pulse.setAttribute("role", "img");
-  pulse.setAttribute("aria-label", description);
-  const segment = document.createElement("span");
-  segment.className = "timeline-segment";
-  const durationText = durationLabel(duration);
-  durationText.setAttribute("aria-hidden", "true");
-  segment.append(pulse, durationText);
-  step.append(segment);
-  timeline.append(step);
-  while (timeline.children.length > 100) timeline.firstElementChild.remove();
-  timeline.scrollLeft = timeline.scrollWidth;
 }
 function renderDecoded(event) {
   $("#decoded-morse").textContent = event.morse || event.pendingMorse || "—";
@@ -287,7 +241,7 @@ socket.on("transmission:start", (event) => {
   resetReception();
 });
 socket.on("signal:state", playRemoteSignal);
-socket.on("signal:pulse", appendPulse);
+socket.on("signal:pulse", receptionTimeline.appendPulse);
 socket.on("signal:decoded", renderDecoded);
 socket.on("transmission:end", (event) => {
   renderDecoded(event); addLog(event); $("#rx-light").classList.remove("active"); $("#rx-callsign").textContent = "En attente";

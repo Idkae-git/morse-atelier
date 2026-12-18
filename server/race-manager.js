@@ -1,15 +1,9 @@
 import { randomInt } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { ProtocolError } from "./protocol.js";
+import { RACE_PROMPTS } from "./race-prompts.js";
 import { TransmissionSession } from "./transmission-session.js";
 
-const PROMPTS = {
-  letter: ["A", "E", "I", "M", "N", "O", "R", "S", "T", "U"],
-  short: ["AIR", "AMI", "CAP", "MER", "SEL", "SUD", "VUE"],
-  medium: ["SIGNAL", "RADIO", "MORSE", "PISTE", "PHARE", "BALISE", "NUAGE"],
-  long: ["ANTENNE", "HORIZON", "FREQUENCE", "RECEPTION", "EMETTEUR", "TELEGRAPHE"],
-  phrase: ["LE CAP EST AU NORD", "JE RECOIS TON SIGNAL", "ICI LA STATION RADIO", "LE SOLEIL SE LEVE", "LA MER EST CALME"]
-};
 const emptyLobby = () => ({ phase: "waiting", players: [], remainingMs: null, target: null, result: null });
 const inRound = (lobby) => lobby?.phase === "countdown" || lobby?.phase === "active";
 
@@ -56,7 +50,7 @@ export class RaceManager {
     if (lobby?.players.has(station.id)) return;
     if (inRound(lobby)) throw new ProtocolError("RACE_IN_PROGRESS", "Attendez la fin de la manche pour rejoindre la course.");
     if (!lobby) {
-      lobby = { phase: "waiting", players: new Map(), target: null, result: null };
+      lobby = { phase: "waiting", players: new Map(), promptHistory: new Map(), target: null, result: null };
       this.lobbies.set(channelId, lobby);
     }
     if (lobby.players.size >= 12) throw new ProtocolError("RACE_FULL", "La course est complète.");
@@ -83,7 +77,7 @@ export class RaceManager {
 
   start(station, payload) {
     const { level } = payload ?? {};
-    if (typeof level !== "string" || !Object.hasOwn(PROMPTS, level) || Object.keys(payload).length !== 1) {
+    if (typeof level !== "string" || !Object.hasOwn(RACE_PROMPTS, level) || Object.keys(payload).length !== 1) {
       throw new ProtocolError("INVALID_RACE_LEVEL", "Choisissez un niveau de course.");
     }
     const channelId = station.channelId;
@@ -92,20 +86,32 @@ export class RaceManager {
       throw new ProtocolError("RACE_NEEDS_PLAYERS", "Il faut au moins deux joueurs pour démarrer.");
     }
     if (inRound(lobby)) throw new ProtocolError("RACE_IN_PROGRESS", "Une manche est déjà en cours.");
-    const prompts = PROMPTS[level].filter((prompt) => prompt !== lobby.target);
     lobby.level = level;
-    lobby.target = this.pickPrompt(prompts);
+    lobby.target = this.nextPrompt(lobby, level);
     lobby.result = null;
     lobby.phase = "countdown";
     lobby.deadline = performance.now() + this.config.raceCountdownMs;
     lobby.timer = setTimeout(() => {
       lobby.phase = "active";
+      lobby.promptHistory.get(level).add(lobby.target);
       lobby.startedAt = performance.now();
       lobby.deadline = lobby.startedAt + this.config.raceRoundMs;
       lobby.timer = setTimeout(() => this.finish(channelId, lobby, { reason: "timeout" }), this.config.raceRoundMs);
       this.broadcast(channelId);
     }, this.config.raceCountdownMs);
     this.broadcast(channelId);
+  }
+
+  nextPrompt(lobby, level) {
+    const prompts = RACE_PROMPTS[level];
+    if (!lobby.promptHistory.has(level)) lobby.promptHistory.set(level, new Set());
+    const used = lobby.promptHistory.get(level);
+    if (used.size === prompts.length) {
+      const last = [...used].at(-1);
+      used.clear();
+      used.add(last);
+    }
+    return this.pickPrompt(prompts.filter((prompt) => !used.has(prompt)));
   }
 
   endAttempt(player) {
@@ -135,6 +141,11 @@ export class RaceManager {
         emitOthers: () => {},
         emitRoom: (name, data) => {
           if (player.attempt?.id !== data.transmissionId || lobby.phase !== "active") return;
+          if (name === "signal:pulse") {
+            const { mark, duration, gapBefore } = data;
+            this.io.to(station.socketId).emit("race:pulse", { mark, duration, gapBefore });
+            return;
+          }
           if (name !== "signal:decoded" || !data.character) return;
           this.io.to(station.socketId).emit("race:progress", { decoded: data.decoded });
           const now = performance.now();

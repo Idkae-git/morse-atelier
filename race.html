@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="communication.css">
   <link rel="stylesheet" href="race.css">
 </head>
-<body>
+<body class="race-page">
   <main class="shell race-shell">
     <header class="topline">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
@@ -19,7 +19,7 @@
       </nav>
     </header>
 
-    <section class="intro">
+    <section class="intro race-intro">
       <h1>Course Morse</h1>
       <p>Retrouvez vos adversaires dans le même canal. Au départ, le premier à envoyer la cible correctement gagne.</p>
     </section>
@@ -69,7 +69,10 @@
       </aside>
 
       <section class="panel race-game" aria-labelledby="game-title">
-        <div class="panel-head"><h2 id="game-title">Manche</h2><span id="race-clock" class="race-clock" role="timer" hidden></span></div>
+        <div class="panel-head race-game-head">
+          <div><h2 id="game-title">Manche</h2><span id="race-phase" class="race-phase">En attente</span></div>
+          <span id="race-clock" class="race-clock" role="timer" hidden></span>
+        </div>
         <div class="race-controls">
           <div>
             <label for="race-level">Niveau</label>
@@ -81,14 +84,26 @@
               <option value="phrase">Une phrase</option>
             </select>
           </div>
-          <button type="button" class="race-primary" id="race-start" disabled>Lancer la manche</button>
+          <button type="button" class="race-primary" id="race-start" disabled>▶ Lancer la manche</button>
         </div>
         <p id="race-status" role="status">Entrez votre indicatif pour jouer.</p>
 
-        <div class="race-board" id="race-board">
-          <div class="race-target-field">
-            <span class="overline">À envoyer</span>
-            <output id="race-target">—</output>
+        <div class="race-board" id="race-board" data-phase="waiting">
+          <div class="race-display">
+            <div class="race-target-field" id="race-target-field">
+              <span class="overline">À envoyer</span>
+              <output id="race-target">—</output>
+            </div>
+            <div class="race-countdown" id="race-countdown" role="timer" aria-label="Décompte avant le départ" hidden>
+              <span>Départ dans</span>
+              <strong id="race-count-number">3</strong>
+            </div>
+          </div>
+          <div class="race-trace">
+            <span class="overline">Vos impulsions Morse</span>
+            <div class="timeline" id="race-timeline" tabindex="0" role="region" aria-label="Vos points, traits et silences Morse">
+              <span class="muted">Les points et les traits s’affichent ici.</span>
+            </div>
           </div>
           <div class="race-attempt" id="race-attempt">
             <div>

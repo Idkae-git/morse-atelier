@@ -1,4 +1,9 @@
-.race-shell { max-width:1100px; }
+.race-page {
+  background:radial-gradient(ellipse at 75% 15%,#243329 0,transparent 34rem),#10151d;
+}
+.race-shell { max-width:1200px; }
+.race-intro { margin-bottom:30px; }
+.race-intro h1 { font-size:clamp(42px,8vw,82px); line-height:.98; }
 .race-nav { display:flex; flex-wrap:wrap; gap:7px; margin-left:auto; }
 .race-nav a { display:inline-flex; align-items:center; min-height:38px; text-decoration:none; }
 .race-layout { display:grid; grid-template-columns: minmax(240px,1fr) minmax(0,2.2fr); align-items:start; gap:16px; }
@@ -28,11 +33,26 @@
 .race-player span:last-child { white-space:nowrap; color:var(--muted); }
 .race-player[data-winner] { color:var(--accent); }
 
-.race-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; }
+.race-game { background:linear-gradient(155deg,#1d2732,#151c25 55%); }
+.race-game-head { align-items:center; }
+.race-game-head h2 { margin:0 0 7px; font-size:24px; }
+.race-phase {
+  display:inline-block;
+  padding:4px 8px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  color:var(--text);
+  font:700 11px ui-monospace,monospace;
+  text-transform:uppercase;
+}
+.race-game:has([data-phase="active"]) .race-phase { border-color:#4f6143; color:var(--accent); }
+.race-controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); align-items:end; gap:12px; }
 .race-controls label { margin-top:0; }
-.race-primary { min-height:40px; padding:7px 12px; border:0; border-radius:8px; background:var(--accent); color:#17200c; font-weight:800; }
+.race-controls select { min-height:54px; }
+.race-primary { min-height:54px; padding:8px 14px; border:0; border-radius:9px; background:var(--accent); color:#17200c; font-size:clamp(15px,2.4vw,20px); font-weight:850; }
+.race-primary:enabled { box-shadow:0 5px 20px #c7f36b33; }
 .race-primary:enabled:hover { background:#dbff9b; }
-.race-clock { padding:5px 8px; border:1px solid var(--line); border-radius:6px; color:var(--accent); font:700 13px ui-monospace,monospace; }
+.race-clock { padding:7px 10px; border:1px solid var(--line); border-radius:8px; color:var(--accent); font:700 18px ui-monospace,monospace; font-variant-numeric:tabular-nums; }
 #race-status { min-height:22px; margin:15px 0 12px; color:var(--muted); font-size:14px; line-height:1.55; }
 .race-board {
   display:grid;
@@ -43,10 +63,27 @@
   border-radius:12px;
   background:#0d131b;
 }
+.race-board[data-phase="countdown"] { border-color:var(--accent); box-shadow:0 0 22px #c7f36b24; }
 .race-board[data-phase="active"] { border-color:#526342; }
-.race-target-field { min-height:84px; }
+.race-display {
+  display:grid;
+  min-height:clamp(155px,26vw,240px);
+  place-items:center;
+  padding:14px 8px;
+  border-radius:9px;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 27px,#28394b44 27px 28px),
+    repeating-linear-gradient(0deg,transparent 0 27px,#28394b44 27px 28px),
+    radial-gradient(ellipse at 50% 50%,#263b26b0,#101720 70%);
+  text-align:center;
+}
+.race-target-field { width:100%; min-width:0; }
+.race-countdown { color:var(--accent); font:800 13px ui-monospace,monospace; letter-spacing:.14em; text-transform:uppercase; }
+.race-countdown strong { display:block; font-size:clamp(72px,16vw,144px); line-height:1; letter-spacing:0; }
 #race-target,#race-decoded { display:block; min-height:20px; margin-top:5px; overflow-wrap:anywhere; font-family:ui-monospace,monospace; }
-#race-target { color:var(--accent); font-size:clamp(26px,4vw,47px); font-weight:750; line-height:1.1; }
+#race-target { color:var(--accent); font-size:clamp(30px,5vw,56px); font-weight:750; line-height:1.1; }
+.race-trace { min-width:0; }
+.race-trace .timeline { margin-top:7px; }
 #race-decoded { color:var(--text); font-weight:700; }
 .race-attempt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:10px; border-top:1px solid var(--line); }
 .race-attempt div { min-width:0; }
@@ -60,5 +97,4 @@
 }
 @media (max-width:420px) {
   .race-controls { grid-template-columns:minmax(0,1fr); }
-  .race-controls .race-primary { justify-self:start; }
 }

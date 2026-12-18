@@ -88,7 +88,12 @@ test("race has a shared countdown, private simultaneous attempts and one winner"
 
   const received = [];
   listener.client.on("race:progress", (event) => received.push(event));
+  listener.client.on("race:pulse", (event) => received.push(event));
   listener.client.on("signal:state", (event) => received.push(event));
+  const alicePulses = [];
+  const bobPulses = [];
+  alice.client.on("race:pulse", (pulse) => alicePulses.push(pulse));
+  bob.client.on("race:pulse", (pulse) => bobPulses.push(pulse));
   const finished = Promise.all([alice, bob, listener].map(({ client }) => waitFor(client, "race:state", (race) => race.phase === "finished")));
   const wrong = waitFor(bob.client, "race:progress", (progress) => progress.decoded === "T");
   raceKey(bob, 1);
@@ -102,6 +107,8 @@ test("race has a shared countdown, private simultaneous attempts and one winner"
     assert.equal(race.players.find((player) => player.id === alice.joined.id).wins, 1);
   }
   assert.deepEqual(received, []);
+  assert.deepEqual(alicePulses, [{ mark: ".", duration: 100, gapBefore: null }]);
+  assert.deepEqual(bobPulses, [{ mark: "-", duration: 300, gapBefore: null }]);
 
   const leave = waitFor(alice.client, "race:state", (race) => race.players.length === 1);
   alice.client.emit("race:leave");
@@ -132,8 +139,11 @@ test("race compares whole phrases, rejects incorrect spacing and allows a retry"
   alice.client.emit("race:reset");
   await reset;
   const finish = waitFor(bob.client, "race:state", (race) => race.phase === "finished");
+  const pulses = [];
+  alice.client.on("race:pulse", (pulse) => pulses.push(pulse));
   sendRaceText(alice, target);
   assert.equal((await finish).result.stationId, alice.joined.id);
+  assert.deepEqual(new Set(pulses.map((pulse) => pulse.gapBefore?.kind).filter(Boolean)), new Set(["signal", "letter", "word"]));
 });
 
 test("race events stay in their channel and a departure ends the countdown", async (t) => {

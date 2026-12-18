@@ -83,9 +83,11 @@ Le mode « Écoute réelle » masque la chronologie, le Morse et le texte du RX 
 
 Ouvrez **Course Morse** depuis l’atelier ou la station. Entrez chacun un indicatif, choisissez le même canal dans **Salon** puis cliquez sur **Rejoindre la course**. À partir de deux joueurs, choisissez une lettre, un mot court, moyen ou long, ou une phrase. Après trois secondes de décompte, le serveur révèle la même cible à tous.
 
-Maintenez Espace ou utilisez le KEY pour envoyer. Les joueurs émettent en parallèle. Le serveur compare le décodage complet, espaces inclus, et valide le premier essai correct dans les deux minutes. **Effacer l’essai** permet de recommencer pendant la manche. Les victoires restent visibles tant que les joueurs sont dans le salon. Le lien **Station en direct** permet de revenir à la radio.
+Maintenez Espace ou le bouton KEY pour envoyer. Vos points, traits et silences s’affichent dans la même chronologie que sur la station. Les joueurs émettent en parallèle. Le serveur compare le décodage complet, espaces inclus, et valide le premier essai correct dans les deux minutes. **Effacer l’essai** permet de recommencer pendant la manche. Les victoires restent visibles tant que les joueurs sont dans le salon. Le lien **Station en direct** permet de revenir à la radio.
 
-Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` avec `{ level }`, `race:reset` et `race:key`. Ce dernier reçoit les mêmes états bruts que `key:state`, avec la même séquence de session. Le serveur diffuse `race:state` sur le canal et envoie `race:progress` uniquement au joueur concerné.
+Les cibles sont définies dans `server/race-prompts.js`. Elles couvrent l’alphabet, trois longueurs de mots et des phrases sans accents. Chaque niveau évite les répétitions dans le salon tant qu’il reste des cibles inédites.
+
+Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` avec `{ level }`, `race:reset` et `race:key`. Ce dernier reçoit les mêmes états bruts que `key:state`, avec la même séquence de session. Le serveur diffuse `race:state` sur le canal et envoie `race:progress` et `race:pulse` uniquement au joueur concerné.
 
 ## Essai à deux fenêtres ou deux appareils
 

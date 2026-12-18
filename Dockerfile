@@ -2,7 +2,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
-COPY index.html communication.html communication.css communication.js race.html race.css race.js live-key.js server.js ./
+COPY index.html communication.html communication.css communication.js race.html race.css race.js live-key.js live-timeline.js server.js ./
 COPY server ./server
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 EXPOSE 3000

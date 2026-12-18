@@ -1,4 +1,5 @@
 import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
+import { createMorseTimeline } from "./live-timeline.js";
 
 const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
 const sendKey = createKeySender(socket, "race:key");
@@ -8,6 +9,7 @@ const level = $("#race-level");
 const channelSelect = $("#channel-select");
 const wpmInput = $("#wpm");
 const soundInput = $("#sound-enabled");
+const personalTimeline = createMorseTimeline($("#race-timeline"), "Les points et les traits s’affichent ici.");
 const state = {
   stationId: null,
   channelId: null,
@@ -88,7 +90,9 @@ function renderRace() {
   join.disabled = !joined || (inRound && !playing);
   join.textContent = playing ? "Quitter la course" : "Rejoindre la course";
   level.disabled = !canStart;
-  $("#race-start").disabled = !canStart;
+  const start = $("#race-start");
+  start.disabled = !canStart;
+  start.textContent = phase === "finished" ? "▶ Relancer une manche" : "▶ Lancer la manche";
   $("#race-reset").disabled = !canSend;
   wpmInput.disabled = playing && inRound;
   $("#callsign").readOnly = playing && inRound;
@@ -97,6 +101,11 @@ function renderRace() {
   $("#race-badge").textContent = players.length;
   $("#race-empty").hidden = players.length > 0;
   $("#race-board").dataset.phase = phase;
+  $("#race-phase").textContent = {
+    waiting: "En attente", countdown: "Départ imminent", active: playing ? "Partez !" : "En course", finished: "Résultat"
+  }[phase];
+  $("#race-countdown").hidden = phase !== "countdown";
+  $("#race-target-field").hidden = phase === "countdown";
   $("#race-target").textContent = race?.target ?? "—";
 
   const statuses = {
@@ -118,7 +127,8 @@ function renderRace() {
     }
   }
   $("#race-status").textContent = message;
-  $("#race-players").replaceChildren(...players.map((player) => {
+  const rankedPlayers = [...players].sort((a, b) => b.wins - a.wins);
+  $("#race-players").replaceChildren(...rankedPlayers.map((player) => {
     const item = document.createElement("li");
     item.className = "race-player";
     if (race.result?.stationId === player.id) item.dataset.winner = "";
@@ -131,16 +141,22 @@ function renderRace() {
   }));
 }
 
+function resetAttempt() {
+  $("#race-decoded").textContent = "—";
+  personalTimeline.reset();
+}
+
 function updateClock(remainingMs) {
   clearInterval(state.clockTimer);
   const clock = $("#race-clock");
-  clock.hidden = !Number.isFinite(remainingMs);
-  if (clock.hidden) return;
+  const countdown = state.race?.phase === "countdown";
+  clock.hidden = !Number.isFinite(remainingMs) || countdown;
+  if (!Number.isFinite(remainingMs)) return;
   const deadline = performance.now() + remainingMs;
-  const prefix = state.race.phase === "countdown" ? "Départ dans" : "Temps restant";
   const tick = () => {
     const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    clock.textContent = `${prefix} ${seconds} s`;
+    if (countdown) $("#race-count-number").textContent = seconds;
+    else clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     if (!seconds) clearInterval(state.clockTimer);
   };
   tick();
@@ -168,7 +184,7 @@ socket.on("disconnect", () => {
   state.channels = [];
   state.race = null;
   gameKey.cancel();
-  $("#race-decoded").textContent = "—";
+  resetAttempt();
   $("#connection-light").classList.remove("online");
   $("#connection-status").textContent = "Reconnexion…";
   updateClock(null);
@@ -192,7 +208,7 @@ socket.on("channel:status", (status) => {
   state.channelId = status.channelId;
   state.race = null;
   gameKey.cancel();
-  $("#race-decoded").textContent = "—";
+  resetAttempt();
   $("#channel-code").value = "";
   updateClock(null);
   renderChannels(status.channelId);
@@ -204,20 +220,22 @@ socket.on("race:state", (race) => {
   state.race = race;
   const playing = isPlayer();
   if (race.phase !== previousPhase && race.phase === "countdown") {
-    $("#race-decoded").textContent = "—";
+    resetAttempt();
     level.value = race.level;
   }
-  if (wasPlayer !== playing) $("#race-decoded").textContent = "—";
+  if (wasPlayer !== playing) resetAttempt();
   if (race.phase !== "active" || !playing) gameKey.cancel();
   updateClock(race.remainingMs);
   renderRace();
   if (race.phase === "active" && previousPhase !== "active" && playing &&
-    (document.activeElement === document.body || document.activeElement?.closest(".race-game"))) {
+    !document.activeElement?.matches("input:not([readonly]):enabled, textarea:enabled, select:enabled, [contenteditable=true]")) {
     keyButton.focus({ preventScroll: true });
   }
 });
+socket.on("race:pulse", personalTimeline.appendPulse);
 socket.on("race:progress", ({ decoded, interrupted }) => {
-  $("#race-decoded").textContent = decoded || "—";
+  if (decoded) $("#race-decoded").textContent = decoded;
+  else resetAttempt();
   if (interrupted) {
     gameKey.cancel();
     showError("Essai interrompu. Relâchez le KEY et recommencez.");
