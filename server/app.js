@@ -16,7 +16,9 @@ const WEB_FILES = new Map([
   ["/race.css", "race.css"],
   ["/race.js", "race.js"],
   ["/live-key.js", "live-key.js"],
-  ["/live-timeline.js", "live-timeline.js"]
+  ["/live-timeline.js", "live-timeline.js"],
+  ["/site-atmosphere.css", "site-atmosphere.css"],
+  ["/network-background.webp", "network-background.webp"]
 ]);
 
 export function createMorseServer({ allowedOrigins = [], realtime = {} } = {}) {

@@ -22,6 +22,8 @@ npm test      # tests unitaires et intégration Socket.IO
 
 L'atelier `index.html` reste utilisable directement, sans serveur et sans réseau. Ses réglages, scores et historiques restent stockés sous la clé locale `morse-training-v1`. La station emploie des clés `morse-live-*` séparées.
 
+Le fond réseau est partagé par les trois pages. Le tag `version-1` conserve le site tel qu’il était avant l’ajout de ce fond et des transitions de navigation.
+
 ## Architecture
 
 - `index.html` : les trois modes d'entraînement autonomes d'origine ; seul un lien vers la station a été ajouté.
