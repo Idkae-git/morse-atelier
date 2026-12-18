@@ -15,9 +15,11 @@
     <header class="topline">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
       <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
-      <nav class="race-nav" aria-label="Modes Morse">
-        <a class="quiet" href="index.html">Entraînement</a>
-        <a class="quiet" href="communication.html">Station en direct</a>
+      <nav class="site-nav" data-current="race" aria-label="Modes Morse">
+        <a href="index.html">Atelier</a>
+        <a href="communication.html">Station</a>
+        <span aria-current="page">Course</span>
+        <span class="site-nav-mark" aria-hidden="true"></span>
       </nav>
     </header>
 
@@ -89,6 +91,18 @@
           <button type="button" class="race-primary" id="race-start" disabled>▶ Lancer la manche</button>
         </div>
         <p id="race-status" role="status">Entrez votre indicatif pour jouer.</p>
+        <section class="race-result" id="race-result" aria-label="Résultat de la manche" hidden>
+          <div class="race-result-main">
+            <span class="overline" id="race-result-label">Gagnant</span>
+            <strong id="race-result-name"></strong>
+          </div>
+          <div class="race-result-time" id="race-result-timing">
+            <span class="overline">Chrono</span>
+            <output id="race-result-time"></output>
+          </div>
+          <button type="button" class="race-primary" id="race-replay" disabled>↻ Rejouer</button>
+          <button type="button" class="quiet race-result-close" id="race-result-close" aria-label="Fermer le résumé flottant">×</button>
+        </section>
 
         <div class="race-board" id="race-board" data-phase="waiting">
           <div class="race-display">
@@ -98,14 +112,10 @@
             </div>
             <div class="race-countdown" id="race-countdown" role="timer" aria-label="Décompte avant le départ" hidden>
               <span>Départ dans</span>
+              <span class="race-lights" id="race-lights" aria-hidden="true"><i></i><i></i><i></i></span>
               <strong id="race-count-number"></strong>
             </div>
-          </div>
-          <div class="race-trace">
-            <span class="overline">Vos impulsions Morse</span>
-            <div class="timeline" id="race-timeline" tabindex="0" role="region" aria-label="Vos points, traits et silences Morse">
-              <span class="muted">Les points et les traits s’affichent ici.</span>
-            </div>
+            <strong class="race-go" id="race-go" aria-hidden="true" hidden>PARTEZ !</strong>
           </div>
           <div class="race-attempt" id="race-attempt">
             <div>
@@ -116,7 +126,19 @@
           </div>
         </div>
 
-        <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
+        <div class="race-key-console">
+          <div class="race-compact-target">
+            <div><span class="overline" id="race-dock-label">À envoyer</span><output id="race-dock-target">—</output></div>
+            <button type="button" class="quiet" id="race-dock-reset">Effacer</button>
+          </div>
+          <div class="race-trace">
+            <span class="overline">Vos impulsions Morse</span>
+            <div class="timeline" id="race-timeline" tabindex="0" role="region" aria-label="Vos points, traits et silences Morse">
+              <span class="muted">Les points et les traits s’affichent ici.</span>
+            </div>
+          </div>
+          <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
+        </div>
         <div class="key-settings">
           <div class="range-control"><label for="wpm">Vitesse d’émission</label><span><output id="wpm-value" for="wpm">12</output> WPM</span><input id="wpm" type="range" min="5" max="40" value="12"></div>
           <label class="check"><input id="sound-enabled" type="checkbox" checked> Son du KEY</label>

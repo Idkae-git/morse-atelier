@@ -14,6 +14,12 @@
     <header class="topline">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / STATION</span></a>
       <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
+      <nav class="site-nav" data-current="station" aria-label="Modes Morse">
+        <a href="index.html">Atelier</a>
+        <span aria-current="page">Station</span>
+        <a href="race.html">Course</a>
+        <span class="site-nav-mark" aria-hidden="true"></span>
+      </nav>
       <dl class="header-stats">
         <div><dt>Indicatif</dt><dd id="header-callsign">—</dd></div>
         <div><dt>RTT</dt><dd><span id="rtt">—</span> ms</dd></div>
@@ -25,7 +31,6 @@
       <p class="eyebrow">Radiotélégraphie en direct</p>
       <h1>Station Morse</h1>
       <p>Entrez votre indicatif, rejoignez un canal et émettez avec le manipulateur KEY.</p>
-      <a class="quiet race-entry" href="race.html">Jouer à la Course Morse →</a>
       <nav class="station-shortcuts" aria-label="Raccourcis de la station">
         <a href="#channels">Canaux</a>
         <a href="#receiver">Réception</a>
@@ -68,7 +73,10 @@
             <div><span class="overline">Réception</span><h2><i class="activity rx" id="rx-light" aria-hidden="true"></i> RX <span id="rx-callsign">En attente</span></h2></div>
             <label class="listen-only"><input id="real-listening" type="checkbox"> Écoute réelle</label>
           </div>
-          <div class="timeline" id="timeline" tabindex="0" role="region" aria-label="Chronologie des impulsions et des silences"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+          <div class="rx-scope" id="rx-scope">
+            <div class="timeline" id="timeline" tabindex="0" role="region" aria-label="Chronologie des impulsions et des silences"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+            <span class="rx-cursor" id="rx-cursor" aria-hidden="true" hidden></span>
+          </div>
           <p class="timeline-legend"><span>• Point</span><span>━ Trait</span><span>⋯ Silence court</span></p>
           <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">

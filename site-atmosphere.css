@@ -39,6 +39,45 @@
   text-shadow: 0 1px 5px #02060e, 0 0 14px #02060e;
 }
 
+.network-page .topline { flex-wrap: wrap; }
+.site-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 268px);
+  margin-inline-start: auto;
+  padding: 3px 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #111720e8;
+}
+.site-nav :is(a,[aria-current="page"]) {
+  display: grid;
+  min-height: 36px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.site-nav a:hover,.site-nav a:focus-visible { color: var(--text); background: #ffffff0b; }
+.site-nav [aria-current="page"] { color: var(--accent); background: #ffffff0b; }
+.site-nav[data-current="atelier"] { --nav-slot: 0; }
+.site-nav[data-current="station"] { --nav-slot: 1; }
+.site-nav[data-current="race"] { --nav-slot: 2; }
+.site-nav-mark {
+  position: absolute;
+  inset-block-end: 1px;
+  inset-inline-start: calc((100% - 6px) / 3 * var(--nav-slot) + 10px);
+  width: calc((100% - 6px) / 3 - 14px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+}
+
 :root[data-station-background="black"] .network-page { --network-strength: .05; }
 :root[data-station-background="black"] .network-canvas { opacity: .25; }
 :root[data-station-background="contrast"] .network-page::before,
@@ -47,13 +86,17 @@
 @media (max-width: 720px) {
   .network-page { --network-position: 70% center; --network-strength: .14; --network-scrim: #0c131dc9; }
   .network-canvas { opacity: .7; }
+  .site-nav { width: 100%; margin-inline-start: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 
+  .site-nav-mark { view-transition-name: morse-nav-active; }
+  .site-nav a { transition: color 140ms ease, background-color 140ms ease; }
   ::view-transition-old(root) { animation: morse-page-out 290ms ease-in both; }
   ::view-transition-new(root) { animation: morse-page-in 360ms cubic-bezier(.22,.7,.25,1) both; }
+  ::view-transition-group(morse-nav-active) { animation-duration: 360ms; }
 
   @keyframes morse-page-out {
     to { opacity: .1; transform: translateX(-16px); }

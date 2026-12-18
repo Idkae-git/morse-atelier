@@ -24,6 +24,8 @@ const themeSelect = $("#station-theme");
 const appearancePanel = $("#station-appearance");
 const accentInput = $("#station-accent");
 const timeline = $("#timeline");
+const rxScope = $("#rx-scope");
+const rxCursor = $("#rx-cursor");
 const receptionTimeline = createMorseTimeline(timeline, "Les impulsions reçues apparaîtront ici.");
 const displayControls = document.querySelectorAll("[data-display]");
 const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
@@ -179,12 +181,35 @@ function renderStations() {
 }
 function resetReception() {
   receptionTimeline.reset();
+  rxScope.removeAttribute("data-signal");
+  updateRxCursor();
   $("#decoded-morse").textContent = "—"; $("#decoded-text").textContent = "—";
   $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
 }
+function updateRxCursor() {
+  const pulse = timeline.lastElementChild?.querySelector(".pulse");
+  const scope = rxScope.getBoundingClientRect();
+  const target = pulse ? pulse.getBoundingClientRect().right - scope.left : 10;
+  const visible = (pulse || rxScope.hasAttribute("data-signal")) && target > 0 && target <= scope.width + 1;
+  rxCursor.hidden = !visible;
+  if (visible) rxCursor.style.setProperty("--rx-cursor-x", `${Math.min(scope.width - 1, target)}px`);
+}
+
+timeline.addEventListener("scroll", updateRxCursor, { passive: true });
+new ResizeObserver(updateRxCursor).observe(timeline);
+
 function renderDecoded(event) {
   $("#decoded-morse").textContent = event.morse || event.pendingMorse || "—";
-  $("#decoded-text").textContent = event.decoded || "—";
+  const output = $("#decoded-text");
+  const decoded = event.decoded || "—";
+  if (decoded !== output.textContent) {
+    if (event.decoded) {
+      const last = document.createElement("span");
+      last.className = "rx-last-letter";
+      last.textContent = decoded.slice(-1);
+      output.replaceChildren(decoded.slice(0, -1), last);
+    } else output.textContent = decoded;
+  }
   $("#precision").textContent = `Précision ${event.precision ?? "—"}${event.precision !== null ? " %" : ""}`;
   $("#effective-wpm").textContent = `Vitesse ${event.effectiveWpm ?? "—"}${event.effectiveWpm !== null ? " WPM" : ""}`;
 }
@@ -217,6 +242,8 @@ socket.on("disconnect", () => {
   setConnection(false, "Reconnexion…");
   radioKey.cancel();
   stopAllAudio();
+  rxScope.removeAttribute("data-signal");
+  updateRxCursor();
   clearInterval(state.pingTimer);
 });
 socket.on("station:joined", (station) => {
@@ -240,11 +267,20 @@ socket.on("transmission:start", (event) => {
   if (event.stationId !== state.stationId) $("#rx-light").classList.add("active");
   resetReception();
 });
-socket.on("signal:state", playRemoteSignal);
-socket.on("signal:pulse", receptionTimeline.appendPulse);
+socket.on("signal:state", (event) => {
+  rxScope.toggleAttribute("data-signal", event.state === 1 && !event.forced);
+  updateRxCursor();
+  playRemoteSignal(event);
+});
+socket.on("signal:pulse", (pulse) => {
+  receptionTimeline.appendPulse(pulse);
+  updateRxCursor();
+});
 socket.on("signal:decoded", renderDecoded);
 socket.on("transmission:end", (event) => {
   renderDecoded(event); addLog(event); $("#rx-light").classList.remove("active"); $("#rx-callsign").textContent = "En attente";
+  rxScope.removeAttribute("data-signal");
+  updateRxCursor();
   const voice = state.remoteVoices.get(event.transmissionId); stopKeyTone(voice);
   state.remoteVoices.delete(event.transmissionId); state.audioTimelines.delete(event.transmissionId); state.currentTransmission = null;
   if (event.stationId === state.stationId) {
@@ -271,6 +307,7 @@ $("#audio-unlock").addEventListener("click", () => { stopAllAudio(); ensureAudio
 $("#real-listening").addEventListener("change", (event) => {
   document.body.classList.toggle("real-listening", event.target.checked);
   if (!event.target.checked) timeline.scrollLeft = timeline.scrollWidth;
+  updateRxCursor();
 });
 $("#clear-log").addEventListener("click", () => { $("#log-body").replaceChildren(Object.assign(document.createElement("tr"), { id: "empty-log" })); const cell = document.createElement("td"); cell.colSpan = 5; cell.className = "muted"; cell.textContent = "Aucune transmission reçue."; $("#empty-log").append(cell); });
 
@@ -317,7 +354,10 @@ for (const control of displayControls) {
   control.addEventListener("change", () => {
     applyDisplayControl(control);
     localStorage.setItem(storageKey, control.type === "checkbox" ? control.checked : control.value);
-    if (control.id.startsWith("rx-")) timeline.scrollLeft = timeline.scrollWidth;
+    if (control.id.startsWith("rx-")) {
+      timeline.scrollLeft = timeline.scrollWidth;
+      updateRxCursor();
+    }
   });
 }
 
@@ -335,5 +375,6 @@ $("#reset-display").addEventListener("click", () => {
     applyDisplayControl(control);
   }
   timeline.scrollLeft = timeline.scrollWidth;
+  updateRxCursor();
 });
 updateKeyAvailability();
