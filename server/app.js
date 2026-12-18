@@ -18,6 +18,7 @@ const WEB_FILES = new Map([
   ["/live-key.js", "live-key.js"],
   ["/live-timeline.js", "live-timeline.js"],
   ["/site-atmosphere.css", "site-atmosphere.css"],
+  ["/site-network.js", "site-network.js"],
   ["/network-background.webp", "network-background.webp"]
 ]);
 
