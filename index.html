@@ -136,7 +136,7 @@
     .history-empty { display: inline-block; }
     .morse-paddle { width: 100%; min-height: 88px; margin-top: 16px; border: 1px solid #526342; border-radius: 13px; color: var(--accent); background: linear-gradient(135deg, #293520, #202a1c); font-size: 16px; font-weight: 800; touch-action: none; user-select: none; }
     .morse-paddle:hover, .morse-paddle.pressed { border-color: var(--accent); background: #35432a; }
-    .morse-paddle.pressed { box-shadow: 0 0 0 3px #c7f36b20; transform: scale(.995); }
+    .morse-paddle.pressed { box-shadow: 0 0 0 3px #c7f36b20; }
     .morse-paddle.beeping { box-shadow: 0 0 0 4px #c7f36b35, 0 0 30px #c7f36b35; }
     .morse-paddle.is-slow, .morse-paddle.is-slow:hover, .morse-paddle.is-slow.pressed { border-color: #ff8e86; color: #ff8e86; background: #482724; }
     .morse-paddle.is-slow.beeping { box-shadow: 0 0 0 4px #ff8e8640, 0 0 30px #ff8e8640; }
@@ -175,7 +175,26 @@
       .letter-picker { grid-template-columns: repeat(9, minmax(25px, 1fr)); }
       .morse-character-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+    @media (prefers-reduced-motion: no-preference) {
+      .intro { animation: atelier-intro 360ms ease-out both; }
+      .trainer { animation: atelier-intro 360ms 70ms ease-out both; }
+      .practice:not(.hidden), #listen-reveal:not(.secret) { animation: atelier-reveal 200ms ease-out; }
+      .feedback.good:not(:empty) { animation: atelier-success 580ms ease-out; }
+      :is(.station-link, .icon-button, .segment, .morse-character, .morse-paddle) {
+        transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+      }
+
+      @keyframes atelier-intro { from { opacity: .6; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+      @keyframes atelier-reveal { from { opacity: .6; } to { opacity: 1; } }
+      @keyframes atelier-success {
+        0% { text-shadow: 0 0 0 transparent; }
+        35% { text-shadow: 0 0 14px #c7f36b99; }
+        100% { text-shadow: 0 0 0 transparent; }
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
 <body>

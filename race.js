@@ -100,7 +100,9 @@ function renderRace() {
   keyButton.disabled = !canSend;
   $("#race-badge").textContent = players.length;
   $("#race-empty").hidden = players.length > 0;
-  $("#race-board").dataset.phase = phase;
+  const board = $("#race-board");
+  board.dataset.phase = phase;
+  board.toggleAttribute("data-win", phase === "finished" && race.result?.stationId === state.stationId);
   $("#race-phase").textContent = {
     waiting: "En attente", countdown: "Départ imminent", active: playing ? "Partez !" : "En course", finished: "Résultat"
   }[phase];
@@ -149,14 +151,23 @@ function resetAttempt() {
 function updateClock(remainingMs) {
   clearInterval(state.clockTimer);
   const clock = $("#race-clock");
+  const count = $("#race-count-number");
   const countdown = state.race?.phase === "countdown";
   clock.hidden = !Number.isFinite(remainingMs) || countdown;
+  if (!countdown) count.replaceChildren();
   if (!Number.isFinite(remainingMs)) return;
   const deadline = performance.now() + remainingMs;
   const tick = () => {
     const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    if (countdown) $("#race-count-number").textContent = seconds;
-    else clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    if (countdown) {
+      if (count.textContent !== String(seconds)) {
+        const digit = document.createElement("span");
+        digit.textContent = seconds;
+        count.replaceChildren(digit);
+      }
+    } else {
+      clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    }
     if (!seconds) clearInterval(state.clockTimer);
   };
   tick();

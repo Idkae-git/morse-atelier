@@ -54,7 +54,7 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
 .real-listening .listening-note { display:block; }
 .real-listening .timeline,.real-listening .timeline-legend,.real-listening .decode-grid { display:none; }
 .real-listening #log-body :is(td:nth-child(3),td:nth-child(4)) { visibility:hidden; }
-.transmitter strong { color:var(--muted); font-size:11px; }.key { width:100%; min-height:116px; border:1px solid #526342; border-radius:13px; color:var(--accent); background:linear-gradient(135deg,#293520,#202a1c); touch-action:none; user-select:none; }.key span { display:block; font-size:27px; font-weight:900; letter-spacing:.1em; }.key small { display:block; margin-top:8px; color:#aab798; font-size:9px; letter-spacing:.12em; }.key:disabled { filter:grayscale(1); opacity:.45; cursor:not-allowed; }.key.pressed { border-color:var(--accent); background:#35432a; box-shadow:0 0 0 4px #c7f36b35,0 0 30px #c7f36b28; transform:scale(.995); }.key-note { margin:12px 0 0; color:var(--muted); font-size:10px; line-height:1.5; }
+.transmitter strong { color:var(--muted); font-size:11px; }.key { width:100%; min-height:116px; border:1px solid #526342; border-radius:13px; color:var(--accent); background:linear-gradient(135deg,#293520,#202a1c); touch-action:none; user-select:none; }.key span { display:block; font-size:27px; font-weight:900; letter-spacing:.1em; }.key small { display:block; margin-top:8px; color:#aab798; font-size:9px; letter-spacing:.12em; }.key:disabled { filter:grayscale(1); opacity:.45; cursor:not-allowed; }.key.pressed { border-color:var(--accent); background:#35432a; box-shadow:0 0 0 4px #c7f36b35,0 0 30px #c7f36b28; }.key-note { margin:12px 0 0; color:var(--muted); font-size:10px; line-height:1.5; }
 .settings-panel output { color:var(--accent); }.activity.rx.active { background:#7dd3fc; box-shadow:0 0 14px #7dd3fcaa; }.activity.tx.active { background:var(--danger); box-shadow:0 0 14px #ff8e86aa; }
 .alert,.audio-unlock { width:100%; margin:0 0 16px; padding:11px 14px; border:1px solid #6d504d; border-radius:9px; color:#ffd0cc; background:#362422; font-size:12px; }.audio-unlock { border-color:#526342; color:var(--accent); background:#202a1b; }.hidden { display:none!important; }
 .log-panel { margin-top:16px; }.quiet { border:1px solid var(--line); border-radius:8px; color:var(--muted); background:#111720; padding:7px 10px; }.table-wrap { overflow:auto; } table { width:100%; border-collapse:collapse; font-size:12px; } th,td { padding:10px; border-top:1px solid var(--line); text-align:left; } th { color:var(--muted); font-size:9px; letter-spacing:.1em; text-transform:uppercase; } td:nth-child(3),td:nth-child(4) { font-family:ui-monospace,monospace; color:var(--accent); }.footer-note { color:#718092; font-size:10px; text-align:center; }
@@ -175,4 +175,26 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
   .station-shortcuts { display:flex; flex-wrap:wrap; gap:8px; }
   .table-wrap td { max-width:32ch; overflow-wrap:anywhere; }
   .panel { padding:min(var(--panel-padding,20px),22px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .intro { animation: live-intro 360ms ease-out both; }
+  :is(.console-grid,.race-layout) > :is(.panel,.main-stack) { animation: live-reveal 300ms 65ms ease-out both; }
+  .connection i.online,.activity.active { animation: live-indicator 580ms ease-out; }
+  .timeline .pulse { animation: live-pulse 180ms ease-out both; }
+  #log-body tr:first-child:not(#empty-log) > td { animation: live-log-entry 520ms ease-out; }
+  :is(.key,.quiet,.channel,.inline button,.create-form button) {
+    transition: border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, background-color 150ms ease;
+  }
+  .key.pressed { transition-duration:60ms; }
+
+  @keyframes live-intro { from { opacity:.65; transform:translateY(5px); } to { opacity:1; transform:none; } }
+  @keyframes live-reveal { from { opacity:.7; } to { opacity:1; } }
+  @keyframes live-indicator { from { filter:brightness(1.7); } to { filter:none; } }
+  @keyframes live-pulse { from { opacity:.55; transform:scaleX(.65); } to { opacity:1; transform:none; } }
+  @keyframes live-log-entry { from { background-color:#c7f36b20; } to { background-color:transparent; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior:auto !important; animation:none !important; transition:none !important; }
 }

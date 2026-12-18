@@ -80,6 +80,7 @@
 .race-target-field { width:100%; min-width:0; }
 .race-countdown { color:var(--accent); font:800 13px ui-monospace,monospace; letter-spacing:.14em; text-transform:uppercase; }
 .race-countdown strong { display:block; font-size:clamp(72px,16vw,144px); line-height:1; letter-spacing:0; }
+.race-countdown strong span { display:inline-block; }
 #race-target,#race-decoded { display:block; min-height:20px; margin-top:5px; overflow-wrap:anywhere; font-family:ui-monospace,monospace; }
 #race-target { color:var(--accent); font-size:clamp(30px,5vw,56px); font-weight:750; line-height:1.1; }
 .race-trace { min-width:0; }
@@ -97,4 +98,22 @@
 }
 @media (max-width:420px) {
   .race-controls { grid-template-columns:minmax(0,1fr); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .race-primary { transition: background-color 150ms ease, box-shadow 180ms ease; }
+  .race-board { transition: border-color 200ms ease, box-shadow 240ms ease; }
+  .race-countdown strong span { animation: race-digit 280ms cubic-bezier(.16,.85,.35,1) both; }
+  .race-board[data-phase="active"] .race-target-field { animation: race-reveal 310ms ease-out both; }
+  .race-board[data-win] .race-display { animation: race-win 750ms ease-out; }
+  .race-player[data-winner] { animation: race-winner-row 600ms ease-out; }
+
+  @keyframes race-digit { from { opacity:.55; transform:scale(.83); } to { opacity:1; transform:none; } }
+  @keyframes race-reveal { from { opacity:.65; transform:scale(.96); } to { opacity:1; transform:none; } }
+  @keyframes race-win {
+    0% { box-shadow: inset 0 0 0 1px transparent; }
+    30% { box-shadow: inset 0 0 0 1px #c7f36b, inset 0 0 45px #c7f36b48; }
+    100% { box-shadow: inset 0 0 0 1px transparent; }
+  }
+  @keyframes race-winner-row { from { background-color:#c7f36b26; } to { background-color:transparent; } }
 }
