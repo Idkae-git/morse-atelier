@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="site-atmosphere.css">
   <script src="site-network.js" defer></script>
 </head>
-<body class="network-page">
+<body class="network-page station-page">
   <main class="shell">
     <header class="topline">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / STATION</span></a>
@@ -50,6 +50,11 @@
           <div class="inline"><input id="callsign" maxlength="16" autocomplete="nickname" placeholder="F4ABC" required><button type="submit">Entrer</button></div>
         </form>
 
+        <div class="channel-invite" id="channel-invite">
+          <button type="button" class="quiet" disabled>Inviter</button>
+          <p role="status"></p>
+          <input type="text" aria-label="Lien d’invitation" readonly hidden>
+        </div>
         <div class="channel-list" id="channel-list" aria-live="polite"></div>
         <label for="private-join-code">Code pour rejoindre un canal privé</label>
         <input id="private-join-code" type="password" maxlength="32" autocomplete="off" placeholder="Code privé">
@@ -75,9 +80,14 @@
           </div>
           <div class="rx-scope" id="rx-scope">
             <div class="timeline" id="timeline" tabindex="0" role="region" aria-label="Chronologie des impulsions et des silences"><span class="muted">Les impulsions reçues apparaîtront ici.</span></div>
+            <div class="timeline" id="replay-timeline" tabindex="0" role="region" aria-label="Chronologie de la réécoute" hidden></div>
             <span class="rx-cursor" id="rx-cursor" aria-hidden="true" hidden></span>
           </div>
           <p class="timeline-legend"><span>• Point</span><span>━ Trait</span><span>⋯ Silence court</span></p>
+          <div class="rx-replay">
+            <button type="button" class="quiet" id="rx-replay" disabled>Réécouter</button>
+            <span id="rx-replay-status" role="status"></span>
+          </div>
           <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">
             <div id="rx-morse-card"><span class="overline">Signal Morse</span><output id="decoded-morse">—</output></div>
@@ -127,6 +137,12 @@
                 <option value="black">Noir</option>
                 <option value="contrast">Contraste élevé</option>
               </select>
+              <label for="station-particles">Particules de fond</label>
+              <select id="station-particles" data-display>
+                <option value="default">Standard</option>
+                <option value="subtle">Très discrètes</option>
+                <option value="off">Désactivées</option>
+              </select>
             </fieldset>
             <fieldset>
               <legend>Confort</legend>
@@ -136,6 +152,7 @@
                 <option value="compact">Compacte</option>
                 <option value="spacious">Aérée</option>
               </select>
+              <label class="check"><input id="station-mobile-compact" type="checkbox" data-display> Compacter la station sur petit écran</label>
               <label for="key-size">Hauteur du KEY</label>
               <select id="key-size" data-display>
                 <option value="default">Standard</option>
@@ -150,6 +167,7 @@
                 <option value="default">Standard</option>
                 <option value="compact">Compacte</option>
                 <option value="large">Grande</option>
+                <option value="xl">Très grande</option>
               </select>
               <label for="rx-decoding">Décodage affiché</label>
               <select id="rx-decoding" data-display>

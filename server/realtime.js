@@ -76,15 +76,17 @@ export function attachRealtime(io, overrides = {}) {
       emitPresence(previous);
     };
 
-    const joinChannel = (channelId, code = "") => {
+    const joinChannel = (channelId, code = "", invite = "") => {
       const target = channels.get(channelId);
-      channels.authorize(target, code);
+      channels.authorize(target, code, invite);
       if (station.channelId === channelId) return;
       leaveCurrentChannel();
-      channels.join(channelId, station.id, code);
+      channels.join(channelId, station.id, code, invite);
       station.channelId = channelId;
       socket.join(channelId);
-      socket.emit("channel:status", { channelId, busy: Boolean(target.transmitterId), transmitter: null, joined: true });
+      socket.emit("channel:status", {
+        channelId, busy: Boolean(target.transmitterId), transmitter: null, joined: true, invite: target.invite ?? null
+      });
       emitPresence(channelId);
       races.sync(socket, channelId);
     };
@@ -125,8 +127,8 @@ export function attachRealtime(io, overrides = {}) {
 
     socket.on("channel:join", guarded((payload) => {
       if (!station.callsign) throw new ProtocolError("NOT_JOINED", "Enregistrez d'abord votre station.");
-      const { channelId, code } = validateChannelJoin(payload);
-      joinChannel(channelId, code);
+      const { channelId, code, invite } = validateChannelJoin(payload);
+      joinChannel(channelId, code, invite);
     }));
 
     socket.on("channel:leave", () => {

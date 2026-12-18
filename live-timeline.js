@@ -19,7 +19,7 @@ export function createMorseTimeline(timeline, emptyText) {
     timeline.replaceChildren(placeholder);
   }
 
-  function appendPulse({ gapBefore, mark, duration }) {
+  function appendPulse({ gapBefore, mark, duration }, { follow = true } = {}) {
     if (timeline.querySelector(".muted")) timeline.replaceChildren();
     const step = document.createElement("span");
     step.className = "timeline-step";
@@ -53,7 +53,8 @@ export function createMorseTimeline(timeline, emptyText) {
     step.append(segment);
     timeline.append(step);
     while (timeline.children.length > 100) timeline.firstElementChild.remove();
-    timeline.scrollLeft = timeline.scrollWidth;
+    if (follow) timeline.scrollLeft = timeline.scrollWidth;
+    return step;
   }
 
   return { reset, appendPulse };

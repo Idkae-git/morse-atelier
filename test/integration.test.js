@@ -146,6 +146,77 @@ test("race compares whole phrases, rejects incorrect spacing and allows a retry"
   assert.deepEqual(new Set(pulses.map((pulse) => pulse.gapBefore?.kind).filter(Boolean)), new Set(["signal", "letter", "word"]));
 });
 
+test("a series advances from letter to word to phrase, shares scores, and keeps feedback private", async (t) => {
+  const { connect } = await setup(t, {
+    raceCountdownMs: 20, maxEventsPerSecond: 1000,
+    pickRacePrompt: (prompts) => ["T", "ET", "LE JOUR SE LEVE"].find((prompt) => prompts.includes(prompt))
+  });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const observer = await connect("OBSERVER");
+  await enterRace(alice, 1);
+  await enterRace(bob, 2);
+  const observed = [];
+  observer.client.on("race:review", (review) => observed.push(review));
+  const request = { mode: "series", level: "letter" };
+  for (const [index, target] of ["T", "ET", "LE JOUR SE LEVE"].entries()) {
+    const active = waitFor(alice.client, "race:state", (race) => race.phase === "active");
+    alice.client.emit("race:start", request);
+    const race = await active;
+    assert.equal(race.series.round, index + 1);
+    assert.equal(race.target, target);
+    if (index === 0) sendRaceText(bob, "E");
+    const bobReview = once(bob.client, "race:review");
+    const aliceReview = once(alice.client, "race:review");
+    const finished = waitFor(observer.client, "race:state", (event) => event.phase === "finished");
+    sendRaceText(alice, target);
+    const result = await finished;
+    assert.equal(result.result.stationId, alice.joined.id);
+    assert.equal(result.players.find(({ id }) => id === alice.joined.id).wins, index + 1);
+    assert.equal(result.series.status, index === 2 ? "won" : "playing");
+    assert.equal((await aliceReview).difference, null);
+    const review = await bobReview;
+    if (index === 0) {
+      assert.equal(review.decoded, "E");
+      assert.deepEqual(review.difference.timing, { expected: "-", received: ".", duration: 100, threshold: 200 });
+      const late = waitFor(observer.client, "protocol:error", (error) => error.code === "RACE_IN_PROGRESS");
+      observer.client.emit("race:join");
+      await late;
+    }
+  }
+  assert.deepEqual(observed, []);
+  const newSeries = waitFor(alice.client, "race:state", (race) => race.phase === "countdown");
+  bob.client.emit("race:start", request);
+  const reset = await newSeries;
+  assert.equal(reset.series.round, 1);
+  assert.deepEqual(reset.players.map(({ wins }) => wins), [0, 0]);
+  const abandoned = waitFor(alice.client, "race:state", (race) => race.series?.status === "abandoned");
+  bob.client.emit("race:leave");
+  assert.equal((await abandoned).result.reason, "players_left");
+});
+
+test("private invitation tokens join the channel without disclosing the code or advertising the token", async (t) => {
+  const { connect } = await setup(t);
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const created = waitFor(alice.client, "channel:status", (status) => status.joined && status.channelId !== "general");
+  const advertised = waitFor(bob.client, "channel:list", (channels) => channels.some(({ name }) => name === "Invitation"));
+  alice.client.emit("channel:create", { name: "Invitation", private: true, code: "my-code" });
+  const { channelId, invite } = await created;
+  const publicInfo = (await advertised).find(({ id }) => id === channelId);
+  assert.equal(publicInfo.private, true);
+  assert(!Object.hasOwn(publicInfo, "invite"));
+  assert.match(invite, /^[0-9a-f-]{36}$/);
+  const rejected = waitFor(bob.client, "protocol:error", (error) => error.code === "ACCESS_DENIED");
+  bob.client.emit("channel:join", { channelId, invite: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" });
+  await rejected;
+  const presence = waitFor(alice.client, "channel:status", (status) => status.channelId === channelId);
+  const accepted = waitFor(bob.client, "channel:status", (status) => status.joined && status.channelId === channelId);
+  bob.client.emit("channel:join", { channelId, invite });
+  assert.equal((await accepted).invite, invite);
+  assert(!Object.hasOwn(await presence, "invite"));
+});
+
 test("race events stay in their channel and a departure ends the countdown", async (t) => {
   const { connect } = await setup(t, { raceCountdownMs: 1000 });
   const alice = await connect("ALICE");

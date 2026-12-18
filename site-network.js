@@ -1,6 +1,11 @@
 (() => {
   const page = document.querySelector(".network-page");
   if (!page) return;
+  const root = document.documentElement;
+  if (page.classList.contains("station-page")) {
+    const particles = localStorage.getItem("morse-live-station-particles");
+    if (particles === "off" || particles === "subtle") root.dataset.stationParticles = particles;
+  }
 
   const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
   const canvas = document.createElement("canvas");
@@ -106,7 +111,7 @@
   }
 
   function updateMotion() {
-    const active = motion.matches && document.documentElement.dataset.stationBackground !== "contrast";
+    const active = motion.matches && root.dataset.stationBackground !== "contrast" && root.dataset.stationParticles !== "off";
     page.classList.toggle("network-animated", active);
     if (!active || document.hidden) {
       stop();
@@ -121,9 +126,9 @@
   window.addEventListener("pagehide", stop);
   window.addEventListener("pageshow", updateMotion);
   motion.addEventListener("change", updateMotion);
-  new MutationObserver(updateMotion).observe(document.documentElement, {
+  new MutationObserver(updateMotion).observe(root, {
     attributes: true,
-    attributeFilter: ["data-station-background"]
+    attributeFilter: ["data-station-background", "data-station-particles"]
   });
   updateMotion();
 })();

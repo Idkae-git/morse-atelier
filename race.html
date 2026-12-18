@@ -40,6 +40,11 @@
           </div>
         </form>
 
+        <div class="channel-invite" id="channel-invite">
+          <button type="button" class="quiet" disabled>Inviter</button>
+          <p role="status"></p>
+          <input type="text" aria-label="Lien d’invitation" readonly hidden>
+        </div>
         <details id="race-channels">
           <summary>Changer de canal</summary>
           <form id="channel-form">
@@ -65,7 +70,7 @@
         </details>
 
         <div class="race-player-section">
-          <h3 id="players-title">Joueurs <output id="race-badge">0</output></h3>
+          <h3 id="players-title"><span id="race-standings-title">Joueurs</span> <output id="race-badge">0</output></h3>
           <p class="muted" id="race-empty">Aucun joueur pour le moment.</p>
           <ul class="race-players" id="race-players" aria-labelledby="players-title"></ul>
           <button type="button" class="quiet" id="race-join" disabled>Rejoindre la course</button>
@@ -74,10 +79,21 @@
 
       <section class="panel race-game" aria-labelledby="game-title">
         <div class="panel-head race-game-head">
-          <div><h2 id="game-title">Manche</h2><span id="race-phase" class="race-phase">En attente</span></div>
+          <div>
+            <h2 id="game-title">Manche</h2>
+            <span id="race-phase" class="race-phase">En attente</span>
+            <span id="race-series" class="race-phase" hidden></span>
+          </div>
           <span id="race-clock" class="race-clock" role="timer" hidden></span>
         </div>
         <div class="race-controls">
+          <div>
+            <label for="race-mode">Format</label>
+            <select id="race-mode" disabled>
+              <option value="single">Manche unique</option>
+              <option value="series">Premier à 3 victoires</option>
+            </select>
+          </div>
           <div>
             <label for="race-level">Niveau</label>
             <select id="race-level" disabled>
@@ -101,7 +117,16 @@
             <output id="race-result-time"></output>
           </div>
           <button type="button" class="race-primary" id="race-replay" disabled>↻ Rejouer</button>
+          <button type="button" class="quiet race-review-link" id="race-review-link" hidden>Voir mon essai</button>
           <button type="button" class="quiet race-result-close" id="race-result-close" aria-label="Fermer le résumé flottant">×</button>
+        </section>
+        <section class="race-review" id="race-review" aria-labelledby="race-review-title" tabindex="-1" hidden>
+          <h3 id="race-review-title">Votre essai</h3>
+          <dl>
+            <div><dt>Cible</dt><dd id="race-review-target"></dd></div>
+            <div><dt>Texte décodé</dt><dd id="race-review-decoded"></dd></div>
+          </dl>
+          <p id="race-review-difference"></p>
         </section>
 
         <div class="race-board" id="race-board" data-phase="waiting">

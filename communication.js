@@ -1,14 +1,17 @@
 import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
 import { createMorseTimeline } from "./live-timeline.js";
+import { bindChannelInvite } from "./live-invite.js";
 
 const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
 const sendKey = createKeySender(socket, "key:state");
 const $ = (selector) => document.querySelector(selector);
+bindChannelInvite(socket, $("#channel-invite"));
 const state = {
   stationId: null, callsign: "", joined: false,
   channelId: null, channels: [], stations: [], busy: true, transmitter: null,
   currentTransmission: null, audioContext: null,
-  localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null
+  localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null,
+  recording: null, lastReception: null, replay: null
 };
 const settings = {
   wpm: Number(localStorage.getItem("morse-live-wpm")) || 12,
@@ -27,6 +30,11 @@ const timeline = $("#timeline");
 const rxScope = $("#rx-scope");
 const rxCursor = $("#rx-cursor");
 const receptionTimeline = createMorseTimeline(timeline, "Les impulsions reçues apparaîtront ici.");
+const replayTrack = $("#replay-timeline");
+const replayTimeline = createMorseTimeline(replayTrack, "");
+const replayButton = $("#rx-replay");
+const replayStatus = $("#rx-replay-status");
+const receiver = $("#receiver");
 const displayControls = document.querySelectorAll("[data-display]");
 const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
 let customAccent = /^#[0-9a-f]{6}$/i.test(savedAccent) ? savedAccent : stationThemes.atelier;
@@ -110,6 +118,10 @@ function stopAllAudio() {
   for (const voice of state.remoteVoices.values()) stopKeyTone(voice);
   state.remoteVoices.clear();
   state.audioTimelines.clear();
+  if (state.replay) {
+    stopKeyTone(state.replay.voice);
+    state.replay.voice = null;
+  }
 }
 function playRemoteSignal(event) {
   if (!settings.sound || event.stationId === state.stationId) return;
@@ -132,6 +144,7 @@ function playRemoteSignal(event) {
 
 const radioKey = bindMorseKey($("#key"), {
   onPress() {
+    stopReplay();
     sendKey(1);
     if (settings.sound) state.localVoice = createVoice();
     $("#tx-light").classList.add("active");
@@ -187,16 +200,116 @@ function resetReception() {
   $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
 }
 function updateRxCursor() {
+  if (state.replay) {
+    updateReplayCursor();
+    return;
+  }
   const pulse = timeline.lastElementChild?.querySelector(".pulse");
   const scope = rxScope.getBoundingClientRect();
   const target = pulse ? pulse.getBoundingClientRect().right - scope.left : 10;
-  const visible = (pulse || rxScope.hasAttribute("data-signal")) && target > 0 && target <= scope.width + 1;
+  positionRxCursor(pulse || rxScope.hasAttribute("data-signal") ? target : -1, scope.width);
+}
+function positionRxCursor(target, width) {
+  const visible = target > 0 && target <= width + 1;
   rxCursor.hidden = !visible;
-  if (visible) rxCursor.style.setProperty("--rx-cursor-x", `${Math.min(scope.width - 1, target)}px`);
+  if (visible) rxCursor.style.setProperty("--rx-cursor-x", `${Math.min(width - 1, target)}px`);
+}
+
+function updateReplayButton() {
+  replayButton.disabled = !state.lastReception || Boolean(state.currentTransmission);
+  replayButton.textContent = state.replay ? "Arrêter la réécoute" : "Réécouter";
+}
+
+function stopReplay(message = "") {
+  const replay = state.replay;
+  if (!replay) return;
+  cancelAnimationFrame(replay.frame);
+  stopKeyTone(replay.voice);
+  state.replay = null;
+  receiver.removeAttribute("data-replaying");
+  rxScope.removeAttribute("data-signal");
+  replayTrack.hidden = true;
+  timeline.hidden = false;
+  replayStatus.textContent = message;
+  updateReplayButton();
+  updateRxCursor();
+}
+
+function updateReplayCursor() {
+  const { segment, fraction } = state.replay;
+  if (!segment || !rxScope.clientWidth) {
+    rxCursor.hidden = true;
+    return;
+  }
+  const scope = rxScope.getBoundingClientRect();
+  const bounds = segment.getBoundingClientRect();
+  const x = bounds.left + bounds.width * fraction - scope.left;
+  const overflow = Math.max(0, x - scope.width + 14);
+  const previousScroll = replayTrack.scrollLeft;
+  if (overflow) replayTrack.scrollLeft += overflow;
+  positionRxCursor(x - (replayTrack.scrollLeft - previousScroll), scope.width);
+}
+
+function replayFrame(now) {
+  const replay = state.replay;
+  if (!replay) return;
+  while (now >= replay.endsAt || !replay.step) {
+    stopKeyTone(replay.voice);
+    replay.voice = null;
+    replay.mark?.removeAttribute("data-playing");
+    const pulse = replay.pulses[replay.index++];
+    if (!pulse) {
+      stopReplay("Réécoute terminée.");
+      return;
+    }
+    replay.step = replayTimeline.appendPulse(pulse, { follow: false });
+    replay.mark = replay.step.querySelector(".pulse");
+    replay.silence = replay.step.querySelector(".silence");
+    replay.startsAt = replay.endsAt;
+    replay.marksAt = replay.startsAt + (pulse.gapBefore?.duration ?? 0);
+    replay.endsAt = replay.marksAt + pulse.duration;
+  }
+
+  const sounding = now >= replay.marksAt;
+  if (sounding && !replay.voice) replay.voice = createVoice();
+  replay.mark.toggleAttribute("data-playing", sounding);
+  rxScope.toggleAttribute("data-signal", sounding);
+  replay.segment = sounding ? replay.mark : replay.silence;
+  const fraction = sounding ? (now - replay.marksAt) / (replay.endsAt - replay.marksAt)
+    : (now - replay.startsAt) / (replay.marksAt - replay.startsAt);
+  replay.fraction = Math.max(0, Math.min(1, fraction));
+  updateReplayCursor();
+  replay.frame = requestAnimationFrame(replayFrame);
+}
+
+function resetReplay() {
+  stopReplay();
+  state.recording = null;
+  state.lastReception = null;
+  replayStatus.textContent = "";
+  updateReplayButton();
 }
 
 timeline.addEventListener("scroll", updateRxCursor, { passive: true });
-new ResizeObserver(updateRxCursor).observe(timeline);
+new ResizeObserver(updateRxCursor).observe(rxScope);
+replayButton.addEventListener("click", () => {
+  if (state.replay) {
+    stopReplay("Réécoute arrêtée.");
+    return;
+  }
+  if (!state.lastReception || state.currentTransmission) return;
+  if (settings.sound) ensureAudio();
+  const { callsign, pulses } = state.lastReception;
+  state.replay = { pulses, index: 0, endsAt: performance.now(), frame: null, voice: null };
+  replayTrack.replaceChildren();
+  replayTrack.scrollLeft = 0;
+  timeline.hidden = true;
+  replayTrack.hidden = false;
+  receiver.setAttribute("data-replaying", "");
+  replayStatus.textContent = `Réécoute de ${callsign}`;
+  updateReplayButton();
+  replayFrame(performance.now());
+});
 
 function renderDecoded(event) {
   $("#decoded-morse").textContent = event.morse || event.pendingMorse || "—";
@@ -238,6 +351,8 @@ socket.on("connect", () => {
 socket.on("disconnect", () => {
   state.joined = false; state.channelId = null; state.stationId = null;
   state.transmitter = null;
+  state.currentTransmission = null;
+  resetReplay();
   $("#wpm").disabled = false;
   setConnection(false, "Reconnexion…");
   radioKey.cancel();
@@ -254,7 +369,12 @@ socket.on("station:joined", (station) => {
 socket.on("channel:list", (channels) => { state.channels = channels; renderChannels(); });
 socket.on("station:list", (stations) => { state.stations = stations; renderStations(); });
 socket.on("channel:status", (status) => {
-  if (status.joined) { state.channelId = status.channelId; resetReception(); }
+  if (status.joined) {
+    state.channelId = status.channelId;
+    state.currentTransmission = null;
+    resetReplay();
+    resetReception();
+  }
   if (status.channelId !== state.channelId) return;
   state.busy = status.busy; state.transmitter = status.transmitter;
   const channel = state.channels.find((item) => item.id === state.channelId);
@@ -262,7 +382,11 @@ socket.on("channel:status", (status) => {
   renderChannels(); updateKeyAvailability();
 });
 socket.on("transmission:start", (event) => {
+  stopReplay();
+  replayStatus.textContent = "";
   state.currentTransmission = event.transmissionId; $("#rx-callsign").textContent = event.stationId === state.stationId ? "Votre émission" : event.callsign;
+  state.recording = event.stationId === state.stationId ? null : { id: event.transmissionId, callsign: event.callsign, pulses: [] };
+  updateReplayButton();
   if (event.stationId === state.stationId) $("#wpm").disabled = true;
   if (event.stationId !== state.stationId) $("#rx-light").classList.add("active");
   resetReception();
@@ -273,6 +397,7 @@ socket.on("signal:state", (event) => {
   playRemoteSignal(event);
 });
 socket.on("signal:pulse", (pulse) => {
+  if (state.recording?.id === pulse.transmissionId) state.recording.pulses.push(pulse);
   receptionTimeline.appendPulse(pulse);
   updateRxCursor();
 });
@@ -283,6 +408,9 @@ socket.on("transmission:end", (event) => {
   updateRxCursor();
   const voice = state.remoteVoices.get(event.transmissionId); stopKeyTone(voice);
   state.remoteVoices.delete(event.transmissionId); state.audioTimelines.delete(event.transmissionId); state.currentTransmission = null;
+  if (state.recording?.id === event.transmissionId && state.recording.pulses.length) state.lastReception = state.recording;
+  state.recording = null;
+  updateReplayButton();
   if (event.stationId === state.stationId) {
     $("#wpm").disabled = false;
     radioKey.cancel();
@@ -302,7 +430,8 @@ $("#channel-create-form").addEventListener("submit", (event) => {
   event.preventDefault(); const isPrivate = $("#channel-private").checked;
   socket.emit("channel:create", { name: $("#channel-name").value.trim(), private: isPrivate, code: isPrivate ? $("#channel-code").value : "" });
 });
-window.addEventListener("pagehide", stopAllAudio);
+window.addEventListener("pagehide", () => { stopReplay(); stopAllAudio(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopReplay(); });
 $("#audio-unlock").addEventListener("click", () => { stopAllAudio(); ensureAudio(); });
 $("#real-listening").addEventListener("change", (event) => {
   document.body.classList.toggle("real-listening", event.target.checked);

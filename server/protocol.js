@@ -43,12 +43,16 @@ export function validateChannelCreate(payload) {
 }
 
 export function validateChannelJoin(payload) {
-  exactKeys(payload, ["channelId", "code"]);
+  exactKeys(payload, ["channelId", "code", "invite"]);
   const channelId = String(payload.channelId || "");
   const code = String(payload.code || "");
   if (!/^[a-z0-9-]{1,48}$/.test(channelId)) throw new ProtocolError("INVALID_CHANNEL", "Identifiant de canal invalide.");
   if (code && !PRIVATE_CODE.test(code)) throw new ProtocolError("INVALID_CODE", "Code prive invalide.");
-  return { channelId, code };
+  const invite = payload.invite ?? "";
+  if (typeof invite !== "string" || (invite && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(invite))) {
+    throw new ProtocolError("INVALID_INVITE", "Lien d’invitation invalide.");
+  }
+  return { channelId, code, invite };
 }
 
 export function validateKeyState(payload) {

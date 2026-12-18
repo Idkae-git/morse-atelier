@@ -35,6 +35,7 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
     var(--scope-surface,#0d131b);
 }
 .timeline:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.timeline[hidden] { display:none; }
 .rx-scope { position:relative; }
 .rx-cursor {
   position:absolute;
@@ -49,6 +50,12 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
   pointer-events:none;
 }
 .rx-scope[data-signal] .rx-cursor { opacity:1; }
+.receiver[data-replaying] :is(.decode-grid,.metrics) { display:none; }
+.rx-replay { display:flex; flex-wrap:wrap; align-items:center; gap:7px 10px; margin-top:10px; }
+.rx-replay button { min-height:36px; }
+.rx-replay button:disabled { opacity:.62; }
+#rx-replay-status { color:var(--muted); font-size:12px; }
+#replay-timeline [data-playing] { box-shadow:0 0 9px color-mix(in srgb,var(--accent) 70%,transparent); }
 .timeline-legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0 0; color:var(--muted); font-size:11px; }
 .stage-duration { display:none; color:var(--muted); font:10px ui-monospace,monospace; white-space:nowrap; }
 .timeline-step,.silence { display:flex; flex:0 0 auto; align-items:center; }
@@ -106,6 +113,11 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
 .channel-state,.channel strong,.stations li,#busy-label { overflow-wrap:anywhere; }
 .channel[aria-current="true"] { border-inline-start:3px solid var(--accent); padding-inline-start:8px; }
 .create-form button,.reset-display { min-height:38px; margin-top:12px; }
+.channel-invite { margin-top:10px; }
+.channel-invite button { min-height:36px; }
+.channel-invite p { margin:6px 0; color:var(--muted); font-size:12px; }
+.channel-invite p:empty { margin:0; }
+.channel-invite input[hidden] { display:none; }
 .footer-note a { color:var(--muted); }
 :is(a,button,input,select,summary):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 
@@ -171,6 +183,7 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
 :root[data-key-size="xl"] { --key-height:220px; }
 [data-rx-size="compact"] .timeline { --dot-width:8px; --dash-width:24px; min-height:56px; padding:8px; }
 [data-rx-size="large"] .timeline { --dot-width:14px; --dash-width:42px; min-height:88px; }
+[data-rx-size="xl"] .timeline { --dot-width:18px; --dash-width:54px; min-height:120px; }
 [data-rx-durations="true"] .stage-duration { display:block; }
 [data-rx-durations="true"] .timeline-segment { min-width:38px; }
 [data-rx-durations="true"] .silence { min-height:28px; }
@@ -187,6 +200,13 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
   .station-shortcuts { display:flex; flex-wrap:wrap; gap:8px; }
   .table-wrap td { max-width:32ch; overflow-wrap:anywhere; }
   .panel { padding:min(var(--panel-padding,20px),22px); }
+  [data-station-mobile-compact="true"] .station-page :is(.console-grid,.main-stack) { gap:8px; }
+  [data-station-mobile-compact="true"] .station-page .panel { padding:11px; }
+  [data-station-mobile-compact="true"] .station-page :is(.intro,.panel-head) { margin-bottom:10px; }
+  [data-station-mobile-compact="true"] .station-page .decode-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  [data-station-mobile-compact="true"]:is([data-rx-decoding="morse"],[data-rx-decoding="text"]) .station-page .decode-grid { grid-template-columns:1fr; }
+  [data-station-mobile-compact="true"] .station-page .decode-grid > div { padding:8px; }
+  [data-station-mobile-compact="true"] .station-page .key { min-height:var(--key-height,86px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -195,6 +215,7 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
   .connection i.online,.activity.active { animation: live-indicator 580ms ease-out; }
   .timeline .pulse { animation: live-pulse 180ms ease-out both; }
   .rx-cursor { transition:transform 150ms ease-out,opacity 150ms ease-out; }
+  .receiver[data-replaying] .rx-cursor { transition:none; }
   .rx-scope .pulse { animation:rx-pulse-light 340ms ease-out; }
   .rx-last-letter { animation:rx-letter-light 620ms ease-out; }
   #log-body tr:first-child:not(#empty-log) > td { animation: live-log-entry 520ms ease-out; }

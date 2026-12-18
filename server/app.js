@@ -16,6 +16,7 @@ const WEB_FILES = new Map([
   ["/race.css", "race.css"],
   ["/race.js", "race.js"],
   ["/live-key.js", "live-key.js"],
+  ["/live-invite.js", "live-invite.js"],
   ["/live-timeline.js", "live-timeline.js"],
   ["/site-atmosphere.css", "site-atmosphere.css"],
   ["/site-network.js", "site-network.js"]

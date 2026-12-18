@@ -1,11 +1,14 @@
 import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
 import { createMorseTimeline } from "./live-timeline.js";
+import { bindChannelInvite } from "./live-invite.js";
 
 const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
 const sendKey = createKeySender(socket, "race:key");
 const $ = (selector) => document.querySelector(selector);
+bindChannelInvite(socket, $("#channel-invite"));
 const keyButton = $("#key");
 const level = $("#race-level");
+const mode = $("#race-mode");
 const channelSelect = $("#channel-select");
 const wpmInput = $("#wpm");
 const soundInput = $("#sound-enabled");
@@ -21,6 +24,7 @@ const state = {
   clockTimer: null,
   startTimer: null,
   dismissedResult: false,
+  review: null,
   audio: null,
   voice: null
 };
@@ -92,14 +96,20 @@ function renderRace() {
   const canStart = joined && playing && !inRound && players.length >= 2;
   const canSend = joined && playing && phase === "active";
   const result = phase === "finished" ? race.result : null;
+  const series = race?.series;
+  const continuing = series?.status === "playing";
   const join = $("#race-join");
-  join.disabled = !joined || (inRound && !playing);
+  join.disabled = !joined || ((inRound || continuing) && !playing);
   join.textContent = playing ? "Quitter la course" : "Rejoindre la course";
-  level.disabled = !canStart;
+  mode.disabled = !canStart || continuing;
+  level.disabled = !canStart || continuing || mode.value === "series";
   const start = $("#race-start");
   start.disabled = !canStart;
   start.hidden = Boolean(result);
-  $("#race-replay").disabled = !canStart;
+  start.textContent = mode.value === "series" ? "▶ Lancer la série" : "▶ Lancer la manche";
+  const replay = $("#race-replay");
+  replay.disabled = !canStart;
+  replay.textContent = continuing ? "▶ Manche suivante" : mode.value === "series" ? "↻ Nouvelle série" : "↻ Rejouer";
   $("#race-reset").disabled = !canSend;
   $("#race-dock-reset").disabled = !canSend;
   wpmInput.disabled = playing && inRound;
@@ -110,6 +120,10 @@ function renderRace() {
   document.body.toggleAttribute("data-result-dock", Boolean(joined && playing && result && !state.dismissedResult));
   $("#race-badge").textContent = players.length;
   $("#race-empty").hidden = players.length > 0;
+  $("#race-standings-title").textContent = series ? "Classement de la série" : "Joueurs";
+  const seriesLabel = $("#race-series");
+  seriesLabel.hidden = !series;
+  if (series) seriesLabel.textContent = `Manche ${series.round} · ${series.goal} victoires`;
   const board = $("#race-board");
   board.dataset.phase = phase;
   board.toggleAttribute("data-win", phase === "finished" && race.result?.stationId === state.stationId);
@@ -125,14 +139,14 @@ function renderRace() {
   const statuses = {
     waiting: players.length < 2 ? "En attente d’au moins deux joueurs." : "Choisissez un niveau pour lancer la manche.",
     countdown: "Préparez-vous. La cible sera révélée au départ.",
-    active: playing ? "Partez ! Utilisez le KEY pour envoyer la cible." : "Manche en cours. Vous pourrez rejoindre la suivante."
+    active: playing ? "Partez ! Utilisez le KEY pour envoyer la cible." : series ? "Série en cours." : "Manche en cours. Vous pourrez rejoindre la suivante."
   };
   let message = statuses[phase];
   if (!joined) message = "Entrez votre indicatif pour jouer.";
   else if (result) {
     if (result.reason === "winner") {
       const time = formatRaceTime(result.elapsedMs);
-      message = result.stationId === state.stationId
+      message = series?.status === "won" ? `${result.callsign} remporte la série.` : result.stationId === state.stationId
         ? `Vous gagnez en ${time} !`
         : `${result.callsign} gagne en ${time}.`;
     } else {
@@ -141,7 +155,9 @@ function renderRace() {
   }
   $("#race-status").textContent = message;
   $("#race-status").classList.toggle("is-announcement", Boolean(result));
-  renderResult(result);
+  if (series?.status === "abandoned") $("#race-status").textContent = "Série arrêtée faute de joueurs.";
+  renderResult(result, series);
+  renderReview();
   renderStandings(players, result?.stationId);
 }
 
@@ -149,14 +165,41 @@ function formatRaceTime(elapsedMs) {
   return `${(elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} s`;
 }
 
-function renderResult(result) {
+function renderResult(result, series) {
   $("#race-result").hidden = !result;
   if (!result) return;
   const won = result.reason === "winner";
-  $("#race-result-label").textContent = won ? "Gagnant" : "Résultat";
-  $("#race-result-name").textContent = won ? result.callsign : "Aucun gagnant";
-  $("#race-result-timing").hidden = !won;
+  const abandoned = series?.status === "abandoned";
+  const label = series?.status === "won" ? "Gagnant de la série" : abandoned ? "Série arrêtée" : won ? "Gagnant" : "Résultat";
+  $("#race-result-label").textContent = label;
+  $("#race-result-name").textContent = abandoned ? "Faute de joueurs" : won ? result.callsign : "Aucun gagnant";
+  $("#race-result-timing").hidden = abandoned || !won;
   $("#race-result-time").textContent = won ? formatRaceTime(result.elapsedMs) : "";
+}
+
+function renderReview() {
+  const review = state.review;
+  $("#race-review").hidden = !review;
+  $("#race-review-link").hidden = !review;
+  if (!review) return;
+  $("#race-review-target").textContent = review.target;
+  $("#race-review-decoded").textContent = review.decoded || "Aucun caractère décodé";
+  const difference = review.difference;
+  let explanation = "Votre envoi correspond à la cible.";
+  if (!review.decoded) {
+    explanation = "Aucun caractère n’a été reçu pour cet essai.";
+  } else if (difference) {
+    const character = (value) => value === " " ? "une espace" : value ? `« ${value} »` : "la fin de l’envoi";
+    explanation = `Premier écart au caractère ${difference.position + 1}. Attendu ${character(difference.expected)}, reçu ${character(difference.received)}.`;
+    if (difference.timing) {
+      const { expected, received, duration, threshold } = difference.timing;
+      const mark = (value) => value === "." ? "point" : "trait";
+      explanation += ` Le ${mark(expected)} attendu a été lu comme un ${mark(received)} (${duration} ms, seuil du trait à ${threshold} ms).`;
+    } else if (difference.expectedMorse && difference.receivedMorse) {
+      explanation += ` En Morse, ${difference.expectedMorse} était attendu et ${difference.receivedMorse} a été reçu.`;
+    }
+  }
+  $("#race-review-difference").textContent = explanation;
 }
 
 function renderStandings(players, winnerId) {
@@ -258,6 +301,7 @@ socket.on("disconnect", () => {
   state.channels = [];
   state.race = null;
   state.dismissedResult = false;
+  state.review = null;
   gameKey.cancel();
   showStartBanner();
   resetAttempt();
@@ -284,6 +328,7 @@ socket.on("channel:status", (status) => {
   state.channelId = status.channelId;
   state.race = null;
   state.dismissedResult = false;
+  state.review = null;
   gameKey.cancel();
   showStartBanner();
   resetAttempt();
@@ -299,9 +344,15 @@ socket.on("race:state", (race) => {
   const playing = isPlayer();
   if (race.phase !== previousPhase && race.phase === "countdown") {
     resetAttempt();
+    state.review = null;
+    mode.value = race.series ? "series" : "single";
     level.value = race.level;
   }
-  if (wasPlayer !== playing) resetAttempt();
+  if (wasPlayer !== playing) {
+    resetAttempt();
+    state.review = null;
+  }
+  if (!previousPhase && race.series) mode.value = "series";
   if (race.phase !== previousPhase) {
     state.dismissedResult = false;
     showStartBanner(race.phase === "active");
@@ -315,6 +366,11 @@ socket.on("race:state", (race) => {
   }
 });
 socket.on("race:pulse", personalTimeline.appendPulse);
+socket.on("race:review", (review) => {
+  if (state.race?.phase !== "finished" || !isPlayer()) return;
+  state.review = review;
+  renderReview();
+});
 socket.on("race:progress", ({ decoded, interrupted }) => {
   if (decoded) $("#race-decoded").textContent = decoded;
   else resetAttempt();
@@ -354,13 +410,21 @@ $("#race-join").addEventListener("click", () => {
   if (socket.connected) socket.emit(isPlayer() ? "race:leave" : "race:join");
 });
 function startRace() {
-  if (socket.connected) socket.emit("race:start", { level: level.value });
+  if (socket.connected) socket.emit("race:start", { level: level.value, mode: mode.value });
 }
+mode.addEventListener("change", renderRace);
 $("#race-start").addEventListener("click", startRace);
 $("#race-replay").addEventListener("click", startRace);
-$("#race-result-close").addEventListener("click", () => {
+function dismissResult() {
   state.dismissedResult = true;
   document.body.removeAttribute("data-result-dock");
+}
+$("#race-result-close").addEventListener("click", dismissResult);
+$("#race-review-link").addEventListener("click", () => {
+  dismissResult();
+  const review = $("#race-review");
+  review.focus({ preventScroll: true });
+  review.scrollIntoView({ block: "nearest" });
 });
 function resetRaceAttempt() {
   gameKey.release();

@@ -17,23 +17,30 @@ export class ChannelManager {
       throw new ProtocolError("CHANNEL_EXISTS", "Un canal porte deja ce nom.");
     }
     const id = `ch-${randomUUID().slice(0, 8)}`;
-    const channel = { id, name, private: isPrivate, codeHash: isPrivate ? hashCode(code) : null, members: new Set(), ownerId, transmitterId: null, createdAt: Date.now() };
+    const channel = {
+      id, name, private: isPrivate,
+      codeHash: isPrivate ? hashCode(code) : null,
+      invite: isPrivate ? randomUUID() : null,
+      members: new Set(), ownerId, transmitterId: null, createdAt: Date.now()
+    };
     this.channels.set(id, channel);
     return channel;
   }
 
   get(id) { return this.channels.get(id); }
 
-  authorize(channel, code = "") {
+  authorize(channel, code = "", invite = "") {
     if (!channel) throw new ProtocolError("CHANNEL_NOT_FOUND", "Canal introuvable.");
     if (!channel.private) return;
-    const supplied = hashCode(code);
-    if (!timingSafeEqual(supplied, channel.codeHash)) throw new ProtocolError("ACCESS_DENIED", "Code prive incorrect.");
+    if (invite && timingSafeEqual(hashCode(invite), hashCode(channel.invite))) return;
+    if (!timingSafeEqual(hashCode(code), channel.codeHash)) {
+      throw new ProtocolError("ACCESS_DENIED", invite ? "Lien d’invitation invalide." : "Code prive incorrect.");
+    }
   }
 
-  join(channelId, stationId, code) {
+  join(channelId, stationId, code, invite) {
     const channel = this.get(channelId);
-    this.authorize(channel, code);
+    this.authorize(channel, code, invite);
     channel.members.add(stationId);
     return channel;
   }
