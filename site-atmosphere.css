@@ -24,8 +24,8 @@
 .site-nav {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, 268px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, 320px);
   margin-inline-start: auto;
   padding: 3px 3px 5px;
   border: 1px solid var(--line);
@@ -47,11 +47,12 @@
 .site-nav[data-current="atelier"] { --nav-slot: 0; }
 .site-nav[data-current="station"] { --nav-slot: 1; }
 .site-nav[data-current="race"] { --nav-slot: 2; }
+.site-nav[data-current="mission"] { --nav-slot: 3; }
 .site-nav-mark {
   position: absolute;
   inset-block-end: 1px;
-  inset-inline-start: calc((100% - 6px) / 3 * var(--nav-slot) + 10px);
-  width: calc((100% - 6px) / 3 - 14px);
+  inset-inline-start: calc((100% - 6px) / 4 * var(--nav-slot) + 10px);
+  width: calc((100% - 6px) / 4 - 14px);
   height: 2px;
   border-radius: 2px;
   background: var(--accent);

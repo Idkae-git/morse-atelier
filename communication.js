@@ -1,6 +1,9 @@
 import { bindMobileKeySettings, bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
 import { createMorseTimeline } from "./live-timeline.js";
 import { bindChannelInvite } from "./live-invite.js";
+import { bindStationCalls } from "./station-calls.js";
+import { createSignalInspector } from "./station-signal-inspector.js";
+import { bindMailbox } from "./station-mail.js";
 
 const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 5000 });
 const sendKey = createKeySender(socket, "key:state");
@@ -30,7 +33,8 @@ const accentInput = $("#station-accent");
 const timeline = $("#timeline");
 const rxScope = $("#rx-scope");
 const rxCursor = $("#rx-cursor");
-const receptionTimeline = createMorseTimeline(timeline, "Les impulsions reçues apparaîtront ici.");
+const inspector = createSignalInspector($("#signal-inspector"), ensureAudio, () => settings);
+const receptionTimeline = createMorseTimeline(timeline, "Les impulsions reçues apparaîtront ici.", inspector.inspect);
 const replayTrack = $("#replay-timeline");
 const replayTimeline = createMorseTimeline(replayTrack, "");
 const replayButton = $("#rx-replay");
@@ -40,6 +44,15 @@ const privateJoinForm = $("#private-join-form");
 const channelList = $("#channel-list");
 const copyRx = $("#copy-rx");
 const copyStatus = $("#copy-rx-status");
+bindStationCalls(socket, $("#station-calls"), $("#station-list"), $("#station-incoming"), () => state.stationId);
+bindMailbox(socket, $("#station-mail"), {
+  getAudio: ensureAudio, getSettings: () => settings,
+  onRecording(recording) {
+    if (recording) radioKey.release();
+    document.body.toggleAttribute("data-mail-recording", recording);
+    updateKeyAvailability();
+  }
+});
 const displayControls = document.querySelectorAll("[data-display]");
 const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
 let customAccent = /^#[0-9a-f]{6}$/i.test(savedAccent) ? savedAccent : stationThemes.atelier;
@@ -81,11 +94,12 @@ function setConnection(online, label) {
 function updateKeyAvailability() {
   const ownTransmission = state.transmitter?.id === state.stationId;
   const joined = Boolean(socket.connected && state.joined && state.channelId);
-  const available = joined && (!state.busy || ownTransmission);
+  const available = joined && !document.body.hasAttribute("data-mail-recording") && (!state.busy || ownTransmission);
   document.body.toggleAttribute("data-station-joined", joined);
   $("#key").disabled = !available;
   $("#station-form button").disabled = !socket.connected;
   $("#channel-create-form button").disabled = !joined;
+  $("#station-calls").hidden = !joined;
   const channel = state.channels.find(({ id }) => id === state.channelId);
   const channelName = channel?.name || state.channelId;
   text($("#channel-state"), joined ? channelName : "Hors canal");
@@ -248,10 +262,20 @@ function renderStations() {
   for (const station of state.stations) {
     const item = document.createElement("li");
     item.textContent = `${station.callsign}${station.id === state.stationId ? " · vous" : ""} · ${station.wpm} WPM`;
+    if (station.id !== state.stationId && station.radio) {
+      const call = document.createElement("button");
+      call.type = "button";
+      call.className = "quiet";
+      call.textContent = "Appeler";
+      call.setAttribute("aria-label", `Appeler ${station.callsign}`);
+      call.dataset.callStation = station.id;
+      item.append(call);
+    }
     list.append(item);
   }
 }
 function resetReception() {
+  inspector.close();
   receptionTimeline.reset();
   rxScope.removeAttribute("data-signal");
   updateRxCursor();
@@ -359,6 +383,7 @@ replayButton.addEventListener("click", () => {
     return;
   }
   if (!state.lastReception || state.currentTransmission) return;
+  inspector.close();
   if (settings.sound) ensureAudio();
   const { callsign, pulses } = state.lastReception;
   state.replay = { pulses, index: 0, endsAt: performance.now(), frame: null, voice: null };
@@ -418,6 +443,7 @@ function addLog(event) {
 }
 
 socket.on("connect", () => {
+  socket.emit("radio:available");
   setConnection(true, "Serveur connecté");
   const saved = (localStorage.getItem("morse-live-callsign") || "").trim();
   if (saved) { $("#callsign").value = saved; socket.emit("station:join", { callsign: saved }); }
@@ -448,6 +474,7 @@ socket.on("station:joined", (station) => {
   state.joined = true; state.stationId = station.id; state.callsign = station.callsign; state.channelId = station.channelId;
   $("#header-callsign").textContent = station.callsign;
   renderChannels();
+  renderStations();
   socket.emit("station:settings", { wpm: settings.wpm }); updateKeyAvailability();
 });
 socket.on("channel:list", (channels) => { state.channels = channels; renderChannels(); updateKeyAvailability(); });
@@ -502,6 +529,7 @@ socket.on("transmission:end", (event) => {
   }
 });
 socket.on("protocol:error", (error) => {
+  if (["MAILBOX", "RADIO_CALL"].includes(error.code)) return;
   if (state.privateChannelId && ["ACCESS_DENIED", "INVALID_CODE"].includes(error.code)) {
     $("#private-join-error").textContent = "Code incorrect. Vérifiez-le puis réessayez.";
     $("#private-join-code").focus();
@@ -521,10 +549,11 @@ $("#channel-create-form").addEventListener("submit", (event) => {
   event.preventDefault(); const isPrivate = $("#channel-private").checked;
   socket.emit("channel:create", { name: $("#channel-name").value.trim(), private: isPrivate, code: isPrivate ? $("#channel-code").value : "" });
 });
-window.addEventListener("pagehide", () => { stopReplay(); stopAllAudio(); });
+window.addEventListener("pagehide", () => { stopReplay(); inspector.close(); stopAllAudio(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopReplay(); });
 $("#audio-unlock").addEventListener("click", () => { stopAllAudio(); ensureAudio(); });
 $("#real-listening").addEventListener("change", (event) => {
+  inspector.close();
   document.body.classList.toggle("real-listening", event.target.checked);
   if (!event.target.checked) timeline.scrollLeft = timeline.scrollWidth;
   updateRxCursor();

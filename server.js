@@ -6,7 +6,8 @@ const port = Number(process.env.PORT || 3000);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
 const realtime = {
   idleMs: Number(process.env.TRANSMISSION_IDLE_MS || 2000),
-  jitterBufferMs: Number(process.env.JITTER_BUFFER_MS || 90)
+  jitterBufferMs: Number(process.env.JITTER_BUFFER_MS || 90),
+  mailboxFile: process.env.MORSE_MAILBOX_FILE
 };
 const { httpServer } = createMorseServer({ allowedOrigins, realtime });
 

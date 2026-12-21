@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Ouvrir <http://localhost:3000>. La station réseau se trouve sur <http://localhost:3000/communication.html> et la Course Morse sur <http://localhost:3000/race.html>.
+Ouvrir <http://localhost:3000>. La station réseau se trouve sur <http://localhost:3000/communication.html>, la Course Morse sur <http://localhost:3000/race.html> et le jeu de piste sur <http://localhost:3000/mission.html>.
 
 Autres commandes :
 
@@ -22,7 +22,7 @@ npm test      # tests unitaires et intégration Socket.IO
 
 L'atelier `index.html` reste utilisable directement, sans serveur et sans réseau. Ses réglages, scores et historiques restent stockés sous la clé locale `morse-training-v1`. La station emploie des clés `morse-live-*` séparées.
 
-Le fond réseau est partagé par les trois pages. Le tag `version-1` conserve le site tel qu’il était avant l’ajout de ce fond et des transitions de navigation.
+Le fond réseau est partagé par les quatre pages. Le tag `version-1` conserve le site tel qu’il était avant l’ajout de ce fond et des transitions de navigation.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ Le fond réseau est partagé par les trois pages. Le tag `version-1` conserve le
 - `server/protocol.js` : validation stricte des payloads.
 - `test/` : tests du moteur, du réseau et contrôles statiques de non-régression de l'atelier.
 
-Express sert les trois pages et leurs ressources client depuis une liste explicite. Les fichiers `.env`, serveur, tests et configuration ne sont donc pas servis.
+Express sert les pages et leurs ressources client depuis une liste explicite. Les fichiers `.env`, tests et configuration restent sur le serveur.
 
 ## Protocole réseau
 
@@ -90,6 +90,14 @@ Maintenez Espace ou le bouton KEY pour envoyer. Vos points, traits et silences s
 Les cibles sont définies dans `server/race-prompts.js`. Elles couvrent l’alphabet, trois longueurs de mots et des phrases sans accents. Chaque niveau évite les répétitions dans le salon tant qu’il reste des cibles inédites.
 
 Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` avec `{ level }`, `race:reset` et `race:key`. Ce dernier reçoit les mêmes états bruts que `key:state`, avec la même séquence de session. Le serveur diffuse `race:state` sur le canal et envoie `race:progress` et `race:pulse` uniquement au joueur concerné.
+
+### Jeu de piste, appels et messages
+
+Dans **Mission**, l’hôte partage son lien avec une deuxième personne. La radio envoie la lettre et le chiffre au KEY à 12 WPM, puis la navigation choisit la case. Les joueurs alternent après chaque balise. Une erreur ajoute 10 secondes et un indice ajoute 15 secondes. La mission se met en pause si l’un des joueurs perd sa connexion. L’option de transcription aide à débuter.
+
+Dans **Station**, les boutons **Appeler** et **Demander la parole** sont liés au canal actif. Sélectionnez une impulsion ou un silence dans le RX pour voir la mesure et l’écouter à demi-vitesse.
+
+Dans **Messages Morse**, partagez votre lien de boîte avec vos correspondants. La boîte accepte 20 messages, chacun conservé jusqu’à sept jours. La configuration par défaut garde les messages en mémoire. Pour les conserver au redémarrage, renseignez `MORSE_MAILBOX_FILE` avec un chemin sur un volume persistant accessible en écriture. Un **lien de lecture** transporte directement l’enregistrement et reste utilisable après un redémarrage.
 
 ## Essai à deux fenêtres ou deux appareils
 

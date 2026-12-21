@@ -1,4 +1,4 @@
-export function bindMorseKey(button, { onPress, onRelease }) {
+export function bindMorseKey(button, { onPress, onRelease, focusedOnly = false }) {
   let source = null;
 
   function press(input) {
@@ -32,6 +32,7 @@ export function bindMorseKey(button, { onPress, onRelease }) {
 
   document.addEventListener("keydown", (event) => {
     if (event.code !== "Space" || button.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (focusedOnly && event.target !== button) return;
     if (event.target !== button && event.target instanceof Element &&
       event.target.closest("input, textarea, select, button, summary, a, [contenteditable], [tabindex]")) return;
     event.preventDefault();

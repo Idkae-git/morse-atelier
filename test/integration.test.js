@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { io as createClient } from "socket.io-client";
 import { createMorseServer } from "../server/app.js";
 import { MORSE } from "../server/morse-alphabet.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const once = (socket, event, timeout = 2500) => new Promise((resolve, reject) => {
   const timer = setTimeout(() => { socket.off(event, handler); reject(new Error(`Timeout: ${event}`)); }, timeout);
@@ -66,6 +69,153 @@ function sendRaceText(station, text) {
     }
   }
 }
+
+test("the mission validates five coordinates, swaps roles and reconnects a reserved seat", async (t) => {
+  const route = ["A2", "B4", "D4", "E2", "F5"];
+  const { connect } = await setup(t, { pickMissionRoute: () => route, maxEventsPerSecond: 1000 });
+  let alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const observer = await connect("OBSERVER");
+  const created = once(alice.client, "mission:joined");
+  alice.client.emit("mission:create", { name: "ALICE", assisted: false });
+  const { id, seat } = await created;
+  const aliceActive = waitFor(alice.client, "mission:state", (state) => state.phase === "active");
+  const bobActive = waitFor(bob.client, "mission:state", (state) => state.phase === "active");
+  const bobJoin = once(bob.client, "mission:joined");
+  bob.client.emit("mission:join", { id, name: "BOB" });
+  await bobJoin;
+  assert.equal((await aliceActive).coordinates, "A2");
+  assert.equal((await bobActive).coordinates, null);
+  const full = once(observer.client, "protocol:error");
+  observer.client.emit("mission:join", { id, name: "OBSERVER" });
+  assert.match((await full).message, /attribuées/);
+  const pause = waitFor(bob.client, "mission:state", (state) => state.phase === "paused");
+  alice.client.disconnect();
+  await pause;
+  alice = await connect("ALICE");
+  const returned = waitFor(alice.client, "mission:state", (state) => state.phase === "active");
+  alice.client.emit("mission:join", { id, seat });
+  assert.equal((await returned).player, 0);
+
+  const leaked = [];
+  bob.client.on("mission:decoded", (decoded) => leaked.push(decoded));
+  for (const [index, coordinate] of route.entries()) {
+    const [radio, navigator] = index % 2 === 0 ? [alice, bob] : [bob, alice];
+    if (index === 0) {
+      const hint = waitFor(navigator.client, "mission:state", (state) => Boolean(state.hint));
+      navigator.client.emit("mission:hint");
+      assert.equal((await hint).penalty, 15);
+    }
+    const ready = waitFor(navigator.client, "mission:state", (state) => state.radioReady);
+    for (const [letterIndex, character] of [...coordinate].entries()) {
+      for (const [markIndex, mark] of [...MORSE[character]].entries()) {
+        const emit = (state, advance) => {
+          radio.clock += advance;
+          radio.client.emit("mission:key", {
+            state, timestamp: radio.clock, sequence: ++radio.sequence, sessionId: radio.session.sessionId
+          });
+        };
+        emit(1, letterIndex && !markIndex ? 300 : 100);
+        emit(0, mark === "-" ? 300 : 100);
+      }
+    }
+    const authorized = await ready;
+    assert.equal(authorized.role, "navigation");
+    assert.equal(authorized.coordinates, null);
+    if (index === 0) {
+      assert.deepEqual(leaked, []);
+      const wrong = waitFor(navigator.client, "mission:state", (state) => state.wrong.includes("F6"));
+      navigator.client.emit("mission:guess", "F6");
+      assert.equal((await wrong).penalty, 25);
+    }
+    const solved = waitFor(navigator.client, "mission:state", (state) => state.found.length === index + 1);
+    navigator.client.emit("mission:guess", coordinate);
+    const state = await solved;
+    assert.deepEqual(state.found, route.slice(0, index + 1));
+    if (index < route.length - 1) {
+      assert.equal(state.role, "radio");
+      assert.equal(state.coordinates, route[index + 1]);
+    } else {
+      assert.equal(state.phase, "finished");
+      assert.equal(state.errors, 1);
+      assert.equal(state.penalty, 25);
+    }
+  }
+});
+
+test("station calls are private and transmitting releases an advisory queue position", async (t) => {
+  const { connect } = await setup(t);
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const carol = await connect("CAROL");
+  const supported = waitFor(alice.client, "station:list", (stations) => stations.filter(({ radio }) => radio).length === 2);
+  alice.client.emit("radio:available");
+  bob.client.emit("radio:available");
+  await supported;
+  const observed = [];
+  carol.client.on("radio:incoming", (call) => observed.push(call));
+  const called = once(bob.client, "radio:incoming");
+  alice.client.emit("radio:call", bob.joined.id);
+  const { id, callsign } = await called;
+  assert.equal(callsign, "ALICE");
+  carol.client.emit("radio:respond", { id, ready: true });
+  const accepted = waitFor(alice.client, "radio:call-result", (call) => call.status === "ready");
+  bob.client.emit("radio:respond", { id, ready: true });
+  assert.equal((await accepted).callsign, "BOB");
+  assert.deepEqual(observed, []);
+
+  const queued = waitFor(bob.client, "radio:queue", (entries) => entries.length === 1);
+  alice.client.emit("radio:queue-set", true);
+  assert.equal((await queued)[0].id, alice.joined.id);
+  const next = waitFor(bob.client, "radio:queue", (entries) => entries.length === 2);
+  bob.client.emit("radio:queue-set", true);
+  assert.deepEqual((await next).map(({ callsign }) => callsign), ["ALICE", "BOB"]);
+  const removed = waitFor(bob.client, "radio:queue", (entries) => entries.length === 1);
+  key(alice, 1);
+  assert.equal((await removed)[0].id, bob.joined.id);
+  key(alice, 0, 100);
+});
+
+test("a deferred message reaches its owner after reconnecting and survives file-backed storage", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "morse-mail-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const mailboxFile = join(dir, "mail.json");
+  const { connect } = await setup(t, { mailboxFile });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const owner = once(bob.client, "mail:address");
+  bob.client.emit("mail:open", null);
+  const { address, secret, persistent } = await owner;
+  assert.equal(persistent, true);
+  assert.notEqual(secret, address);
+  bob.client.disconnect();
+  const accepted = once(alice.client, "mail:sent");
+  const recording = { wpm: 12, timing: [[0, 100], [300, 300]] };
+  const requestId = "cabcdef0-2345-6789-abcd-ef0123456789";
+  alice.client.emit("mail:send", { address, recording, requestId });
+  const sent = await accepted;
+  const retried = once(alice.client, "mail:sent");
+  alice.client.emit("mail:send", { address, recording, requestId });
+  assert.equal((await retried).id, sent.id);
+
+  const restarted = await setup(t, { mailboxFile });
+  const other = await restarted.connect("OTHER");
+  const none = once(other.client, "mail:messages");
+  other.client.emit("mail:open", null);
+  assert.deepEqual(await none, []);
+  const reopened = await restarted.connect("BOB");
+  const inbox = once(reopened.client, "mail:messages");
+  reopened.client.emit("mail:open", secret);
+  const messages = await inbox;
+  assert.equal(messages.length, 1);
+  const [message] = messages;
+  assert.equal(message.id, sent.id);
+  assert.equal(message.from, "ALICE");
+  assert.deepEqual(message.recording, recording);
+  const deleted = once(reopened.client, "mail:messages");
+  reopened.client.emit("mail:delete", message.id);
+  assert.deepEqual(await deleted, []);
+});
 
 test("race has a shared countdown, private simultaneous attempts and one winner", async (t) => {
   const { connect } = await setup(t, { raceCountdownMs: 120, pickRacePrompt: () => "E" });

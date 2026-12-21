@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { ChannelManager } from "./channel-manager.js";
 import { RaceManager } from "./race-manager.js";
+import { attachRadioCalls } from "./radio-calls.js";
+import { createMissions } from "./mission-manager.js";
+import { createMailbox } from "./mailbox.js";
 import {
   ProtocolError, validateChannelCreate, validateChannelJoin, validateJoin,
   validateKeyState, validateSettings
@@ -27,8 +30,11 @@ export function attachRealtime(io, overrides = {}) {
   const stations = new Map();
   const activeTransmissions = new Map();
   const races = new RaceManager(io, config, overrides.pickRacePrompt);
+  const radioCalls = attachRadioCalls(io, stations);
+  const missions = createMissions(config, overrides.pickMissionRoute);
+  const mailbox = createMailbox(io, config.mailboxFile);
 
-  const publicStation = (station) => ({ id: station.id, callsign: station.callsign, wpm: station.wpm });
+  const publicStation = (station) => ({ id: station.id, callsign: station.callsign, wpm: station.wpm, ...(station.radio ? { radio: true } : {}) });
   const emitChannelList = () => io.emit("channel:list", channels.list());
   const stationsFor = (channelId) => {
     const channel = channels.get(channelId);
@@ -70,6 +76,7 @@ export function attachRealtime(io, overrides = {}) {
       const previous = station.channelId;
       finishTransmission(reason);
       socket.leave(previous);
+      radioCalls.leave(station);
       races.leave(station);
       channels.leave(previous, station.id);
       station.channelId = null;
@@ -89,10 +96,19 @@ export function attachRealtime(io, overrides = {}) {
       });
       emitPresence(channelId);
       races.sync(socket, channelId);
+      radioCalls.sync(socket, channelId);
     };
 
     socket.emit("station:session", { stationId: station.id, sessionId: station.keySessionId, sequence: 0 });
     socket.emit("channel:list", channels.list());
+    radioCalls.attach(socket, station, guarded);
+    missions.attach(socket, station, guarded);
+    mailbox.attach(socket, station, guarded);
+    socket.on("radio:available", () => {
+      if (station.radio) return;
+      station.radio = true;
+      emitPresence(station.channelId);
+    });
 
     socket.on("station:join", guarded((payload) => {
       const { callsign } = validateJoin(payload);
@@ -146,8 +162,10 @@ export function attachRealtime(io, overrides = {}) {
     socket.on("race:answer", guarded((payload) => races.answer(station, payload)));
     socket.on("race:reset", guarded(() => races.reset(station)));
 
-    const acceptKey = (payload) => {
-      if (!station.callsign || !station.channelId) throw new ProtocolError("NOT_JOINED", "Station non enregistree.");
+    const acceptKey = (payload, mission = false) => {
+      if (mission ? !missions.has(socket) : !station.callsign || !station.channelId) {
+        throw new ProtocolError("NOT_JOINED", "Station non enregistree.");
+      }
       const event = validateKeyState(payload);
       if (event.sessionId !== station.keySessionId) throw new ProtocolError("STALE_SESSION", "Evenement d'une ancienne session refuse.");
 
@@ -185,6 +203,10 @@ export function attachRealtime(io, overrides = {}) {
       const { event, receivedAt } = acceptKey(payload);
       races.key(station, event, receivedAt);
     }));
+    socket.on("mission:key", guarded((payload) => {
+      const { event, receivedAt } = acceptKey(payload, true);
+      missions.key(socket, event, receivedAt);
+    }));
 
     socket.on("key:state", guarded((payload) => {
       const { event, receivedAt } = acceptKey(payload);
@@ -192,6 +214,7 @@ export function attachRealtime(io, overrides = {}) {
       let transmission = currentTransmission();
       if (event.state === 1 && !transmission) {
         if (!channels.acquire(station.channelId, station.id)) throw new ProtocolError("CHANNEL_BUSY", "Le canal est occupe.");
+        radioCalls.removeFromQueue(station);
         const roomId = station.channelId;
         transmission = new TransmissionSession({
           station, channelId: roomId, config,
@@ -216,6 +239,7 @@ export function attachRealtime(io, overrides = {}) {
     socket.on("disconnect", () => {
       const previous = station.channelId;
       finishTransmission("disconnect");
+      radioCalls.leave(station);
       races.leave(station);
       if (previous) channels.leave(previous, station.id);
       stations.delete(station.id);

@@ -18,6 +18,7 @@
         <a href="index.html">Atelier</a>
         <span aria-current="page">Station</span>
         <a href="race.html">Course</a>
+        <a href="mission.html">Mission</a>
         <span class="site-nav-mark" aria-hidden="true"></span>
       </nav>
       <dl class="header-stats">
@@ -34,6 +35,7 @@
           <a href="#channels" id="station-channel-link">Entrer dans la station</a>
           <a href="#receiver">Réception</a>
           <a href="#station-settings">Réglages</a>
+          <a href="#station-mail">Messages</a>
         </nav>
       </div>
       <div class="station-current">
@@ -43,6 +45,13 @@
     </section>
 
     <div class="alert hidden" id="alert" role="alert"></div>
+    <aside class="station-incoming" id="station-incoming" aria-label="Appel entrant" hidden>
+      <strong role="status"></strong>
+      <div class="station-actions">
+        <button type="button" class="quiet" data-answer="ready">Prêt</button>
+        <button type="button" class="quiet" data-answer="declined">Décliner</button>
+      </div>
+    </aside>
     <button class="audio-unlock hidden" id="audio-unlock" type="button">Activer la réception audio</button>
 
     <section class="console-grid">
@@ -81,6 +90,11 @@
         </details>
 
         <div class="stations"><h3>Stations présentes</h3><ul id="station-list"><li class="muted">Aucune station</li></ul></div>
+        <section class="station-calls" id="station-calls" aria-label="Appels et tours de parole" hidden>
+          <p role="status"></p>
+          <button type="button" class="quiet" data-turn aria-pressed="false">Demander la parole</button>
+          <ol aria-label="File de parole" hidden></ol>
+        </section>
       </aside>
 
       <div class="main-stack">
@@ -99,6 +113,16 @@
             <button type="button" class="quiet" id="rx-replay" disabled>Réécouter</button>
           </div>
           <p id="rx-replay-status" role="status"></p>
+          <section class="signal-inspector" id="signal-inspector" aria-label="Loupe sur le signal" hidden>
+            <div class="panel-head"><h3></h3><button type="button" class="quiet" data-close>Fermer</button></div>
+            <div class="signal-measure"><span>Mesuré</span><output data-measured></output></div>
+            <div class="signal-measure"><span>Référence</span><output data-reference></output></div>
+            <div class="station-actions">
+              <button type="button" class="quiet" data-play-measured>Mesuré à ½×</button>
+              <button type="button" class="quiet" data-play-reference>Référence à ½×</button>
+            </div>
+            <p role="status"></p>
+          </section>
           <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">
             <div id="rx-text-card">
@@ -210,6 +234,50 @@
           <button class="quiet reset-display" id="reset-display" type="button">Rétablir l’apparence par défaut</button>
         </details>
       </aside>
+    </section>
+
+    <section class="panel station-mail" id="station-mail" aria-labelledby="mail-title">
+      <div class="panel-head">
+        <h2 id="mail-title">Messages Morse</h2>
+        <button type="button" class="quiet" id="mail-address" disabled>Copier mon lien de boîte</button>
+      </div>
+      <p class="muted">Partagez le lien de votre boîte pour recevoir des messages en votre absence.</p>
+      <p class="muted" id="mail-storage" hidden>Sur ce serveur, la boîte est conservée jusqu’au prochain redémarrage. Un lien de lecture conserve le signal à partager.</p>
+      <p id="mail-status" role="status"></p>
+      <input id="mail-link" readonly aria-label="Lien à copier" hidden>
+      <div class="mail-grid">
+        <div>
+          <h3>Boîte de réception <output id="mail-count-inbox">0</output></h3>
+          <p class="muted" id="mail-empty">Aucun message reçu.</p>
+          <ul id="mail-list"></ul>
+          <div class="mail-message" id="mail-message" hidden>
+            <strong id="mail-message-from"></strong>
+            <div class="station-actions">
+              <button type="button" class="quiet" id="mail-listen">Écouter</button>
+              <button type="button" class="quiet" id="mail-reveal">Afficher le décodage</button>
+              <button type="button" class="quiet" id="mail-delete">Supprimer</button>
+            </div>
+            <output id="mail-decoded" hidden></output>
+          </div>
+        </div>
+        <details id="mail-compose">
+          <summary>Enregistrer un message</summary>
+          <form id="mail-form">
+            <label for="mail-recipient">Lien de boîte du destinataire</label>
+            <input id="mail-recipient" type="text" maxlength="700" autocomplete="off" placeholder="Collez son lien">
+            <div class="station-actions">
+              <button type="button" class="quiet" id="mail-record">Enregistrer</button>
+              <output id="mail-count"></output>
+            </div>
+            <button type="button" class="key" id="mail-key" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez pour enregistrer</small></button>
+            <div class="station-actions">
+              <button type="submit" class="quiet" id="mail-send" disabled>Déposer dans sa boîte</button>
+              <button type="button" class="quiet" id="mail-preview" disabled>Écouter le brouillon</button>
+              <button type="button" class="quiet" id="mail-share-recording" disabled>Copier un lien de lecture</button>
+            </div>
+          </form>
+        </details>
+      </div>
     </section>
 
     <section class="panel log-panel">
