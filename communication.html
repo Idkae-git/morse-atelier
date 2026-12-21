@@ -27,15 +27,19 @@
       </dl>
     </header>
 
-    <section class="intro">
-      <p class="eyebrow">Radiotélégraphie en direct</p>
-      <h1>Station Morse</h1>
-      <p>Entrez votre indicatif, rejoignez un canal et émettez avec le manipulateur KEY.</p>
-      <nav class="station-shortcuts" aria-label="Raccourcis de la station">
-        <a href="#channels">Canaux</a>
-        <a href="#receiver">Réception</a>
-        <a href="#station-settings">Réglages</a>
-      </nav>
+    <section class="intro station-intro">
+      <div>
+        <h1>Station Morse</h1>
+        <nav class="station-shortcuts" aria-label="Raccourcis de la station">
+          <a href="#channels" id="station-channel-link">Entrer dans la station</a>
+          <a href="#receiver">Réception</a>
+          <a href="#station-settings">Réglages</a>
+        </nav>
+      </div>
+      <div class="station-current">
+        <span class="overline">Canal actif</span>
+        <strong class="channel-state" id="channel-state" role="status">Hors canal</strong>
+      </div>
     </section>
 
     <div class="alert hidden" id="alert" role="alert"></div>
@@ -43,7 +47,7 @@
 
     <section class="console-grid">
       <aside class="panel channels-panel" id="channels">
-        <div class="panel-head"><div><span class="overline">Fréquences</span><h2>Canaux</h2></div><span class="channel-state" id="channel-state">Hors canal</span></div>
+        <div class="panel-head"><h2>Canaux</h2></div>
 
         <form class="station-form" id="station-form">
           <label for="callsign">Indicatif ou pseudonyme</label>
@@ -55,9 +59,16 @@
           <p role="status"></p>
           <input type="text" aria-label="Lien d’invitation" readonly hidden>
         </div>
-        <div class="channel-list" id="channel-list" aria-live="polite"></div>
-        <label for="private-join-code">Code pour rejoindre un canal privé</label>
-        <input id="private-join-code" type="password" maxlength="32" autocomplete="off" placeholder="Code privé">
+        <div class="channel-list" id="channel-list" aria-label="Canaux disponibles"></div>
+        <form class="private-join" id="private-join-form" hidden>
+          <label for="private-join-code" id="private-join-label">Code du canal privé</label>
+          <div class="inline">
+            <input id="private-join-code" type="password" minlength="4" maxlength="32" autocomplete="off" required>
+            <button type="submit">Rejoindre</button>
+          </div>
+          <p id="private-join-error" role="status"></p>
+          <button type="button" class="quiet" id="private-join-cancel">Annuler</button>
+        </form>
 
         <details>
           <summary>Créer un canal</summary>
@@ -75,7 +86,7 @@
       <div class="main-stack">
         <section class="panel receiver" id="receiver">
           <div class="panel-head">
-            <div><span class="overline">Réception</span><h2><i class="activity rx" id="rx-light" aria-hidden="true"></i> RX <span id="rx-callsign">En attente</span></h2></div>
+            <h2><i class="activity rx" id="rx-light" aria-hidden="true"></i> Réception <span id="rx-callsign">En attente</span></h2>
             <label class="listen-only"><input id="real-listening" type="checkbox"> Écoute réelle</label>
           </div>
           <div class="rx-scope" id="rx-scope">
@@ -83,25 +94,35 @@
             <div class="timeline" id="replay-timeline" tabindex="0" role="region" aria-label="Chronologie de la réécoute" hidden></div>
             <span class="rx-cursor" id="rx-cursor" aria-hidden="true" hidden></span>
           </div>
-          <p class="timeline-legend"><span>• Point</span><span>━ Trait</span><span>⋯ Silence court</span></p>
-          <div class="rx-replay">
+          <div class="rx-tools">
+            <p class="timeline-legend"><span>• Point</span><span>━ Trait</span><span>⋯ Silence court</span></p>
             <button type="button" class="quiet" id="rx-replay" disabled>Réécouter</button>
-            <span id="rx-replay-status" role="status"></span>
           </div>
+          <p id="rx-replay-status" role="status"></p>
           <p class="listening-note">Écoute réelle activée</p>
           <div class="decode-grid" id="decoded-area">
+            <div id="rx-text-card">
+              <div class="rx-text-heading">
+                <span class="overline">Texte décodé</span>
+                <button type="button" class="quiet" id="copy-rx" disabled>Copier</button>
+              </div>
+              <output id="decoded-text">—</output>
+              <span class="copy-feedback" id="copy-rx-status" role="status"></span>
+            </div>
             <div id="rx-morse-card"><span class="overline">Signal Morse</span><output id="decoded-morse">—</output></div>
-            <div id="rx-text-card"><span class="overline">Texte décodé</span><output id="decoded-text">—</output></div>
           </div>
           <p class="metrics"><span id="precision">Précision —</span><span id="effective-wpm">Vitesse —</span></p>
         </section>
 
         <section class="panel transmitter">
           <div class="panel-head">
-            <div><span class="overline">Émission</span><h2><i class="activity tx" id="tx-light" aria-hidden="true"></i> TX</h2></div>
+            <h2><i class="activity tx" id="tx-light" aria-hidden="true"></i> Émission</h2>
+            <span class="tx-channel" id="tx-channel"></span>
             <strong id="busy-label" data-status="offline" role="status">Canal indisponible</strong>
           </div>
-          <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
+          <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled>
+            <span>KEY</span><small class="key-desktop-hint">Maintenez Espace ou appuyez ici</small><small class="key-mobile-hint">Maintenez pour émettre</small>
+          </button>
           <p class="key-note">La vitesse d’émission est verrouillée jusqu’à la libération du canal.</p>
         </section>
       </div>

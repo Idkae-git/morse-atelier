@@ -7,6 +7,32 @@
 .race-play-choice { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
 .race-play-choice button { min-height:40px; }
 .race-play-choice [aria-pressed="true"] { border-color:#647a47; background:#25301d; color:var(--accent); }
+.race-formats { min-width:0; margin:0 0 18px; padding:0; border:0; }
+.race-formats legend { padding:0 0 9px; color:var(--text); font-size:14px; font-weight:750; }
+.race-format-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.race-format { position:relative; margin:0; font-size:inherit; }
+.race-format input { position:absolute; width:1px; height:1px; opacity:0; }
+.race-format > span {
+  display:grid;
+  align-content:start;
+  gap:5px;
+  min-height:100%;
+  padding:12px;
+  border:1px solid var(--line);
+  border-block-start:3px solid var(--line);
+  border-radius:9px;
+  background:#151c25;
+  color:var(--text);
+  cursor:pointer;
+}
+.race-format strong { font-size:14px; line-height:1.2; }
+.race-format small { color:var(--muted); font-size:12px; font-weight:500; line-height:1.35; }
+.race-format input:checked + span { border-color:#63774e; border-block-start-color:var(--accent); background:#26321f; }
+.race-format input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+.race-format input:disabled + span { cursor:default; }
+.race-format:hover input:enabled + span { border-color:var(--accent); }
+.race-player-section #race-join { min-height:40px; }
+.race-player-section #race-join:enabled[data-join] { border-color:#70874a; background:#26321f; color:var(--accent); }
 .race-layout { display:grid; grid-template-columns: minmax(240px,1fr) minmax(0,2.2fr); align-items:start; gap:16px; }
 [data-solo] .race-layout { grid-template-columns:minmax(0,1fr); max-width:860px; margin-inline:auto; }
 .race-lobby form button { min-height:40px; }
@@ -48,9 +74,9 @@
   font:700 11px ui-monospace,monospace;
   text-transform:uppercase;
 }
+.race-phase[hidden] { display:none; }
 .race-game:has([data-phase="active"]) .race-phase { border-color:#4f6143; color:var(--accent); }
 .race-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:12px; }
-.race-controls .race-primary { grid-column:1/-1; }
 #race-series { margin-inline-start:4px; color:var(--accent); }
 #race-relay { margin-inline-start:4px; color:var(--accent); overflow-wrap:anywhere; }
 .race-personal-best { margin:12px 0 0; color:var(--accent); font-size:13px; }
@@ -163,6 +189,7 @@
 
 @media (max-width:740px) {
   .race-layout { grid-template-columns:minmax(0,1fr); }
+  .race-format-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .race-page[data-driving] .race-shell { padding-bottom:calc(190px + env(safe-area-inset-bottom)); }
   .race-page[data-driving] .race-key-console {
     position:fixed;

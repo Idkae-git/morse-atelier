@@ -12,7 +12,7 @@ const state = {
   channelId: null, channels: [], stations: [], busy: true, transmitter: null,
   currentTransmission: null, audioContext: null,
   localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null,
-  recording: null, lastReception: null, replay: null
+  recording: null, lastReception: null, replay: null, privateChannelId: null
 };
 const settings = {
   wpm: Number(localStorage.getItem("morse-live-wpm")) || 12,
@@ -36,6 +36,10 @@ const replayTimeline = createMorseTimeline(replayTrack, "");
 const replayButton = $("#rx-replay");
 const replayStatus = $("#rx-replay-status");
 const receiver = $("#receiver");
+const privateJoinForm = $("#private-join-form");
+const channelList = $("#channel-list");
+const copyRx = $("#copy-rx");
+const copyStatus = $("#copy-rx-status");
 const displayControls = document.querySelectorAll("[data-display]");
 const savedAccent = localStorage.getItem("morse-live-custom-accent") || "";
 let customAccent = /^#[0-9a-f]{6}$/i.test(savedAccent) ? savedAccent : stationThemes.atelier;
@@ -76,8 +80,17 @@ function setConnection(online, label) {
 }
 function updateKeyAvailability() {
   const ownTransmission = state.transmitter?.id === state.stationId;
-  const available = socket.connected && state.joined && state.channelId && (!state.busy || ownTransmission);
+  const joined = Boolean(socket.connected && state.joined && state.channelId);
+  const available = joined && (!state.busy || ownTransmission);
+  document.body.toggleAttribute("data-station-joined", joined);
   $("#key").disabled = !available;
+  $("#station-form button").disabled = !socket.connected;
+  $("#channel-create-form button").disabled = !joined;
+  const channel = state.channels.find(({ id }) => id === state.channelId);
+  const channelName = channel?.name || state.channelId;
+  text($("#channel-state"), joined ? channelName : "Hors canal");
+  text($("#tx-channel"), joined ? channelName : "");
+  text($("#station-channel-link"), joined ? "Changer de canal" : "Entrer dans la station");
   const badge = $("#busy-label");
   if (!socket.connected) {
     badge.dataset.status = "offline";
@@ -96,7 +109,9 @@ function updateKeyAvailability() {
     badge.textContent = "Canal libre";
   }
 }
-function text(element, value) { element.textContent = value; }
+function text(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
 
 function ensureAudio() {
   if (!state.audioContext) state.audioContext = new AudioContext();
@@ -159,27 +174,70 @@ const radioKey = bindMorseKey($("#key"), {
 });
 
 function renderChannels() {
-  const container = $("#channel-list");
-  container.replaceChildren();
+  const existing = new Map([...channelList.children].map((button) => [button.dataset.channel, button]));
   for (const channel of state.channels) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `channel${channel.id === state.channelId ? " active" : ""}${channel.busy ? " busy" : ""}`;
-    if (channel.id === state.channelId) button.setAttribute("aria-current", "true");
-    const name = document.createElement("strong");
-    name.textContent = `${channel.private ? "⌁ " : ""}${channel.name}`;
-    const meta = document.createElement("span");
-    meta.textContent = `${channel.stationCount} station${channel.stationCount > 1 ? "s" : ""} · ${channel.busy ? "occupé" : "libre"}`;
-    button.append(name, meta);
-    button.addEventListener("click", () => {
-      if (channel.id === state.channelId) return;
-      radioKey.release();
-      const code = channel.private ? $("#private-join-code").value : "";
-      socket.emit("channel:join", { channelId: channel.id, code });
-    });
-    container.append(button);
+    let button = existing.get(channel.id);
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "channel";
+      button.dataset.channel = channel.id;
+      button.append(document.createElement("strong"), document.createElement("span"));
+      channelList.append(button);
+    }
+    existing.delete(channel.id);
+    const active = channel.id === state.channelId;
+    button.disabled = !state.joined;
+    button.classList.toggle("busy", channel.busy);
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+    button.firstElementChild.textContent = channel.name;
+    button.lastElementChild.textContent = [
+      channel.private ? "Privé" : "",
+      `${channel.stationCount} station${channel.stationCount === 1 ? "" : "s"}`,
+      active ? "Canal actif" : channel.busy ? "Occupé" : "Libre"
+    ].filter(Boolean).join(" · ");
   }
+  for (const button of existing.values()) button.remove();
+  if (state.privateChannelId && existing.has(state.privateChannelId)) closePrivateJoin();
 }
+
+function closePrivateJoin() {
+  privateJoinForm.hidden = true;
+  privateJoinForm.reset();
+  $("#private-join-error").textContent = "";
+  state.privateChannelId = null;
+}
+
+function joinChannel(channelId, code = "") {
+  if (!socket.connected || !state.joined) return;
+  radioKey.release();
+  socket.emit("channel:join", { channelId, code });
+}
+
+channelList.addEventListener("click", (event) => {
+  const channel = state.channels.find(({ id }) => id === event.target.closest("button")?.dataset.channel);
+  if (!channel || channel.id === state.channelId) return;
+  closePrivateJoin();
+  if (!channel.private) {
+    joinChannel(channel.id);
+    return;
+  }
+  state.privateChannelId = channel.id;
+  $("#private-join-label").textContent = `Code de « ${channel.name} »`;
+  privateJoinForm.hidden = false;
+  $("#private-join-code").focus();
+});
+privateJoinForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (state.privateChannelId) joinChannel(state.privateChannelId, $("#private-join-code").value);
+});
+$("#private-join-cancel").addEventListener("click", () => {
+  const selected = [...channelList.children].find(({ dataset }) => dataset.channel === state.privateChannelId);
+  closePrivateJoin();
+  selected?.focus();
+});
 function renderStations() {
   $("#station-count").textContent = String(state.stations.length);
   const list = $("#station-list");
@@ -199,6 +257,8 @@ function resetReception() {
   updateRxCursor();
   $("#decoded-morse").textContent = "—"; $("#decoded-text").textContent = "—";
   $("#precision").textContent = "Précision —"; $("#effective-wpm").textContent = "Vitesse —";
+  copyRx.disabled = true;
+  copyStatus.textContent = "";
 }
 function updateRxCursor() {
   if (state.replay) {
@@ -316,7 +376,9 @@ function renderDecoded(event) {
   $("#decoded-morse").textContent = event.morse || event.pendingMorse || "—";
   const output = $("#decoded-text");
   const decoded = event.decoded || "—";
+  copyRx.disabled = !event.decoded;
   if (decoded !== output.textContent) {
+    copyStatus.textContent = "";
     if (event.decoded) {
       const last = document.createElement("span");
       last.className = "rx-last-letter";
@@ -327,6 +389,22 @@ function renderDecoded(event) {
   $("#precision").textContent = `Précision ${event.precision ?? "—"}${event.precision !== null ? " %" : ""}`;
   $("#effective-wpm").textContent = `Vitesse ${event.effectiveWpm ?? "—"}${event.effectiveWpm !== null ? " WPM" : ""}`;
 }
+copyRx.addEventListener("click", async () => {
+  const output = $("#decoded-text");
+  const decoded = output.textContent;
+  try {
+    await navigator.clipboard.writeText(decoded);
+    if (output.textContent === decoded) copyStatus.textContent = "Texte copié.";
+  } catch {
+    if (output.textContent !== decoded) return;
+    const range = document.createRange();
+    range.selectNodeContents(output);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    copyStatus.textContent = "Texte sélectionné. Copiez-le avec votre appareil.";
+  }
+});
 function addLog(event) {
   $("#empty-log")?.remove();
   const row = document.createElement("tr");
@@ -353,6 +431,10 @@ socket.on("disconnect", () => {
   state.joined = false; state.channelId = null; state.stationId = null;
   state.transmitter = null;
   state.currentTransmission = null;
+  state.stations = [];
+  closePrivateJoin();
+  renderChannels();
+  renderStations();
   resetReplay();
   $("#wpm").disabled = false;
   setConnection(false, "Reconnexion…");
@@ -365,21 +447,23 @@ socket.on("disconnect", () => {
 socket.on("station:joined", (station) => {
   state.joined = true; state.stationId = station.id; state.callsign = station.callsign; state.channelId = station.channelId;
   $("#header-callsign").textContent = station.callsign;
+  renderChannels();
   socket.emit("station:settings", { wpm: settings.wpm }); updateKeyAvailability();
 });
-socket.on("channel:list", (channels) => { state.channels = channels; renderChannels(); });
+socket.on("channel:list", (channels) => { state.channels = channels; renderChannels(); updateKeyAvailability(); });
 socket.on("station:list", (stations) => { state.stations = stations; renderStations(); });
 socket.on("channel:status", (status) => {
   if (status.joined) {
+    const returnFocus = status.channelId === state.privateChannelId && privateJoinForm.contains(document.activeElement);
+    closePrivateJoin();
     state.channelId = status.channelId;
     state.currentTransmission = null;
     resetReplay();
     resetReception();
+    if (returnFocus) [...channelList.children].find(({ dataset }) => dataset.channel === status.channelId)?.focus();
   }
   if (status.channelId !== state.channelId) return;
   state.busy = status.busy; state.transmitter = status.transmitter;
-  const channel = state.channels.find((item) => item.id === state.channelId);
-  $("#channel-state").textContent = channel?.name || state.channelId;
   renderChannels(); updateKeyAvailability();
 });
 socket.on("transmission:start", (event) => {
@@ -418,6 +502,12 @@ socket.on("transmission:end", (event) => {
   }
 });
 socket.on("protocol:error", (error) => {
+  if (state.privateChannelId && ["ACCESS_DENIED", "INVALID_CODE"].includes(error.code)) {
+    $("#private-join-error").textContent = "Code incorrect. Vérifiez-le puis réessayez.";
+    $("#private-join-code").focus();
+    $("#private-join-code").select();
+    return;
+  }
   showError(`${error.code} · ${error.message}`);
   if (["KEY_ALREADY_DOWN", "KEY_ALREADY_UP", "INVALID_TIMESTAMP", "INVALID_DURATION", "TIMESTAMP_DRIFT", "SEQUENCE_GAP"].includes(error.code)) radioKey.release();
 });

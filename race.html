@@ -25,12 +25,32 @@
 
     <section class="intro race-intro">
       <h1>Course Morse</h1>
-      <p>Affrontez d’autres joueurs ou essayez de battre votre chrono.</p>
       <div class="race-play-choice" role="group" aria-label="Type de partie">
         <button type="button" class="quiet" id="play-online" aria-pressed="true">En ligne</button>
         <button type="button" class="quiet" id="play-solo" aria-pressed="false">Chrono solo</button>
       </div>
     </section>
+    <fieldset class="race-formats" id="race-mode">
+      <legend>Format de la partie</legend>
+      <div class="race-format-grid">
+        <label class="race-format">
+          <input type="radio" name="race-format" value="single" checked aria-describedby="format-single-help">
+          <span><strong>Manche unique</strong><small id="format-single-help">Envoyez la cible au KEY.</small></span>
+        </label>
+        <label class="race-format">
+          <input type="radio" name="race-format" value="series" aria-describedby="format-series-help">
+          <span><strong>Premier à 3 victoires</strong><small id="format-series-help">De la lettre à la phrase.</small></span>
+        </label>
+        <label class="race-format">
+          <input type="radio" name="race-format" value="listen" aria-describedby="format-listen-help">
+          <span><strong>Duel d’écoute</strong><small id="format-listen-help">Écoutez le signal et tapez la réponse.</small></span>
+        </label>
+        <label class="race-format">
+          <input type="radio" name="race-format" value="relay" aria-describedby="format-relay-help">
+          <span><strong>Relais coopératif</strong><small id="format-relay-help">À deux, envoyez chacun votre partie.</small></span>
+        </label>
+      </div>
+    </fieldset>
     <div class="alert" id="alert" role="alert" hidden></div>
 
     <div class="race-layout">
@@ -92,15 +112,6 @@
           <span id="race-clock" class="race-clock" role="timer" hidden></span>
         </div>
         <div class="race-controls">
-          <div id="race-mode-control">
-            <label for="race-mode">Format</label>
-            <select id="race-mode" disabled>
-              <option value="single">Manche unique</option>
-              <option value="series">Premier à 3 victoires</option>
-              <option value="listen">Duel d’écoute</option>
-              <option value="relay">Relais coopératif</option>
-            </select>
-          </div>
           <div>
             <label for="race-level">Niveau</label>
             <select id="race-level" disabled>

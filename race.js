@@ -11,6 +11,7 @@ bindMobileKeySettings($("#mobile-key-settings"));
 const keyButton = $("#key");
 const level = $("#race-level");
 const mode = $("#race-mode");
+const formatInputs = [...mode.querySelectorAll("input[type=radio]")];
 const channelSelect = $("#channel-select");
 const wpmInput = $("#wpm");
 const soundInput = $("#sound-enabled");
@@ -72,6 +73,13 @@ function isPlayer() {
 
 function currentRace() { return state.soloMode ? state.solo : state.race; }
 
+function selectedFormat() { return mode.querySelector("input:checked")?.value ?? "single"; }
+
+function selectFormat(format) {
+  const radio = formatInputs.find((input) => input.value === format);
+  if (radio) radio.checked = true;
+}
+
 function showError(message) {
   $("#alert").textContent = message;
   $("#alert").hidden = false;
@@ -114,7 +122,8 @@ function renderRace() {
   const inRound = phase === "active" || phase === "countdown";
   const joined = solo || Boolean(socket.connected && state.stationId && state.channelId);
   const canConfigure = joined && playing && !inRound && (solo || players.length >= 2);
-  const canStart = canConfigure && (solo || mode.value !== "relay" || players.length === 2);
+  const format = selectedFormat();
+  const canStart = canConfigure && (solo || format !== "relay" || players.length === 2);
   const listening = race?.mode === "listen";
   const relay = race?.relay;
   const runner = relay && players.find(({ id }) => id === relay.runnerId)?.callsign;
@@ -125,18 +134,20 @@ function renderRace() {
   const continuing = series?.status === "playing";
   const join = $("#race-join");
   join.disabled = !joined || ((inRound || continuing) && !playing);
+  join.toggleAttribute("data-join", !playing);
   join.textContent = playing ? "Quitter la course" : "Rejoindre la course";
-  mode.disabled = !canConfigure || continuing;
-  level.disabled = !canConfigure || continuing || (!solo && ["series", "relay"].includes(mode.value));
+  mode.disabled = inRound || continuing;
+  level.disabled = inRound || continuing || (!solo && ["series", "relay"].includes(format));
+  $("#play-solo").textContent = !solo && playing && (inRound || continuing) ? "Quitter la course · Solo" : "Chrono solo";
   const start = $("#race-start");
   start.disabled = !canStart;
   start.hidden = Boolean(result);
   start.textContent = solo ? "▶ Lancer le chrono" : ({
     series: "▶ Lancer la série", listen: "▶ Lancer le duel", relay: "▶ Lancer le relais", single: "▶ Lancer la manche"
-  })[mode.value];
+  })[format];
   const replay = $("#race-replay");
   replay.disabled = !canStart;
-  replay.textContent = continuing ? "▶ Manche suivante" : mode.value === "series" ? "↻ Nouvelle série" : "↻ Rejouer";
+  replay.textContent = continuing ? "▶ Manche suivante" : format === "series" && !solo ? "↻ Nouvelle série" : "↻ Rejouer";
   $("#race-reset").disabled = !canSend;
   $("#race-dock-reset").disabled = !canSend;
   wpmInput.disabled = playing && inRound;
@@ -184,7 +195,7 @@ function renderRace() {
 
   const statuses = {
     waiting: solo ? "Choisissez le niveau et lancez le chrono." : players.length < 2
-      ? "En attente d’au moins deux joueurs." : "Choisissez le format de la manche.",
+      ? "Il faut au moins deux joueurs inscrits dans ce salon." : "Le salon est prêt. Vous pouvez lancer la manche.",
     countdown: listening ? "Le signal arrive au départ. Activez le son pour l’entendre." : "Préparez-vous. La cible sera révélée au départ.",
     active: listening ? "Écoutez le signal, puis tapez votre réponse."
       : relay ? (playing && myTurn ? "À vous d’envoyer votre partie." : `Au tour de ${runner}.`)
@@ -192,7 +203,8 @@ function renderRace() {
   };
   let message = statuses[phase];
   if (!joined) message = "Entrez votre indicatif pour jouer.";
-  else if (!inRound && !solo && mode.value === "relay" && players.length > 2 && !result) {
+  else if (!solo && !playing && !inRound && !result) message = "Cliquez sur « Rejoindre la course » pour participer.";
+  else if (!inRound && !solo && format === "relay" && players.length > 2 && !result) {
     message = "Le relais se court à deux. Choisissez un autre format ou rejoignez un canal à deux.";
   } else if (result) {
     if (result.reason === "winner") {
@@ -435,7 +447,7 @@ function switchCourse(solo) {
   state.review = null;
   document.body.toggleAttribute("data-solo", solo);
   $("#race-lobby").hidden = solo;
-  $("#race-mode-control").hidden = solo;
+  mode.hidden = solo;
   $("#game-title").textContent = solo ? "Chrono solo" : "Manche";
   $("#play-online").setAttribute("aria-pressed", String(!solo));
   $("#play-solo").setAttribute("aria-pressed", String(solo));
@@ -517,14 +529,14 @@ function updateMatchView(race, previous) {
     resetAttempt();
     resetListening();
     state.review = null;
-    if (!state.soloMode) mode.value = race.mode ?? (race.series ? "series" : "single");
+    if (!state.soloMode) selectFormat(race.mode ?? (race.series ? "series" : "single"));
     level.value = race.level;
   }
   if (Boolean(wasPlayer) !== playing) {
     resetAttempt();
     state.review = null;
   }
-  if (!previousPhase && !state.soloMode && race.mode) mode.value = race.mode;
+  if (!previousPhase && !state.soloMode && race.mode) selectFormat(race.mode);
   if (race.phase !== previousPhase) {
     state.dismissedResult = false;
     showStartBanner(race.phase === "active");
@@ -598,7 +610,7 @@ $("#race-join").addEventListener("click", () => {
 });
 function startRace() {
   if (state.soloMode) soloRace.start(level.value, Number(wpmInput.value));
-  else if (socket.connected) socket.emit("race:start", { level: level.value, mode: mode.value });
+  else if (socket.connected) socket.emit("race:start", { level: level.value, mode: selectedFormat() });
 }
 mode.addEventListener("change", renderRace);
 level.addEventListener("change", renderRace);
