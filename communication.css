@@ -107,6 +107,7 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
   linear-gradient(135deg,#293520,#202a1c);
 }
 .key small { font-size:11px; letter-spacing:.04em; }
+.key { -webkit-touch-callout:none; }
 .key:disabled { filter:none; opacity:.65; }
 .key:enabled:hover { border-color:var(--accent); }
 .station-form input { min-width:0; }
@@ -207,6 +208,11 @@ label { display:block; margin:14px 0 7px; color:var(--muted); font-size:11px; fo
   [data-station-mobile-compact="true"]:is([data-rx-decoding="morse"],[data-rx-decoding="text"]) .station-page .decode-grid { grid-template-columns:1fr; }
   [data-station-mobile-compact="true"] .station-page .decode-grid > div { padding:8px; }
   [data-station-mobile-compact="true"] .station-page .key { min-height:var(--key-height,86px); }
+}
+@media (max-width:740px) {
+  :root:is([data-key-hand="left"],[data-key-hand="right"]) .key { display:block; width:min(76%,340px); }
+  :root[data-key-hand="left"] .key { margin-inline-end:auto; }
+  :root[data-key-hand="right"] .key { margin-inline-start:auto; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

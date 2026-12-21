@@ -4,7 +4,11 @@
 .race-shell { max-width:1200px; }
 .race-intro { margin-bottom:30px; }
 .race-intro h1 { font-size:clamp(42px,8vw,82px); line-height:.98; }
+.race-play-choice { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
+.race-play-choice button { min-height:40px; }
+.race-play-choice [aria-pressed="true"] { border-color:#647a47; background:#25301d; color:var(--accent); }
 .race-layout { display:grid; grid-template-columns: minmax(240px,1fr) minmax(0,2.2fr); align-items:start; gap:16px; }
+[data-solo] .race-layout { grid-template-columns:minmax(0,1fr); max-width:860px; margin-inline:auto; }
 .race-lobby form button { min-height:40px; }
 .race-lobby details form button { margin-top:10px; }
 .race-lobby .channel-state { overflow-wrap:anywhere; text-align:right; }
@@ -48,6 +52,8 @@
 .race-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:12px; }
 .race-controls .race-primary { grid-column:1/-1; }
 #race-series { margin-inline-start:4px; color:var(--accent); }
+#race-relay { margin-inline-start:4px; color:var(--accent); overflow-wrap:anywhere; }
+.race-personal-best { margin:12px 0 0; color:var(--accent); font-size:13px; }
 .race-controls label { margin-top:0; }
 .race-controls select { min-height:54px; }
 .race-primary { min-height:54px; padding:8px 14px; border:0; border-radius:9px; background:var(--accent); color:#17200c; font-size:clamp(15px,2.4vw,20px); font-weight:850; }
@@ -91,6 +97,13 @@
 .race-review dt { color:var(--muted); font-size:11px; }
 .race-review dd { margin:4px 0 0; overflow-wrap:anywhere; font:700 14px ui-monospace,monospace; }
 .race-review p { margin:10px 0 0; color:var(--accent); font-size:13px; line-height:1.55; }
+#race-review-practice { display:inline-block; margin-top:10px; color:var(--text); font-size:13px; }
+#race-review-practice[hidden],.race-attempt[hidden],.key-settings[hidden] { display:none; }
+.race-listening { margin:10px 0; padding:12px; border:1px solid var(--line); border-radius:9px; background:#0f151d; }
+.race-listening .inline > input { min-width:0; }
+.race-listening p { margin:8px 0 0; color:var(--muted); font-size:13px; }
+.race-listening p:empty { display:none; }
+.race-listening button { min-height:40px; }
 .race-board {
   display:grid;
   gap:12px;

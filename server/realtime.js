@@ -143,6 +143,7 @@ export function attachRealtime(io, overrides = {}) {
     }));
     socket.on("race:leave", guarded(() => races.leave(station)));
     socket.on("race:start", guarded((payload) => races.start(station, payload)));
+    socket.on("race:answer", guarded((payload) => races.answer(station, payload)));
     socket.on("race:reset", guarded(() => races.reset(station)));
 
     const acceptKey = (payload) => {

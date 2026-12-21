@@ -217,6 +217,88 @@ test("private invitation tokens join the channel without disclosing the code or 
   assert(!Object.hasOwn(await presence, "invite"));
 });
 
+test("the listening duel delivers the same signal to players and accepts only timed, correct answers", async (t) => {
+  const { connect } = await setup(t, { raceCountdownMs: 20, pickRacePrompt: () => "E" });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const listener = await connect("LISTENER");
+  await enterRace(alice, 1);
+  await enterRace(bob, 2);
+  const observed = [];
+  listener.client.on("race:listen", (signal) => observed.push(signal));
+  const active = waitFor(listener.client, "race:state", (race) => race.phase === "active");
+  const signalA = once(alice.client, "race:listen");
+  const signalB = once(bob.client, "race:listen");
+  alice.client.emit("race:start", { mode: "listen", level: "letter" });
+  assert.equal((await active).target, null);
+  const signal = await signalA;
+  assert.deepEqual(signal, await signalB);
+  assert.equal(signal.pulses.length, 1);
+  const early = once(alice.client, "race:answer-result");
+  alice.client.emit("race:answer", { text: "E" });
+  assert.match((await early).message, /Attendez/);
+  await new Promise((resolve) => setTimeout(resolve, signal.durationMs + 30));
+  listener.client.emit("race:answer", { text: "E" });
+  const wrong = once(bob.client, "race:answer-result");
+  bob.client.emit("race:answer", { text: "T" });
+  assert.match((await wrong).message, /incorrecte/);
+  const review = once(bob.client, "race:review");
+  const finished = waitFor(listener.client, "race:state", (race) => race.phase === "finished");
+  alice.client.emit("race:answer", { text: " é " });
+  const result = await finished;
+  assert.equal(result.target, "E");
+  assert.equal(result.result.stationId, alice.joined.id);
+  assert.equal((await review).difference.expected, "E");
+  assert.deepEqual(observed, []);
+});
+
+test("the relay requires two players, gates each leg, and records one combined finish", async (t) => {
+  const { connect } = await setup(t, {
+    raceCountdownMs: 20, maxEventsPerSecond: 1000, pickRacePrompt: () => "JE VOIS LE PHARE"
+  });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const carol = await connect("CAROL");
+  await enterRace(alice, 1);
+  await enterRace(bob, 2);
+  await enterRace(carol, 3);
+  const request = { mode: "relay", level: "letter" };
+  const wrongTeam = waitFor(alice.client, "protocol:error", (error) => error.code === "RACE_RELAY_PLAYERS");
+  alice.client.emit("race:start", request);
+  await wrongTeam;
+  const paired = waitFor(alice.client, "race:state", (race) => race.players.length === 2);
+  carol.client.emit("race:leave");
+  await paired;
+  const started = waitFor(bob.client, "race:state", (race) => race.phase === "active");
+  bob.client.emit("race:start", request);
+  const firstLeg = await started;
+  assert.equal(firstLeg.target, "JE VOIS");
+  assert.equal(firstLeg.relay.runnerId, alice.joined.id);
+  const earlyPulses = [];
+  const observeEarly = (pulse) => earlyPulses.push(pulse);
+  bob.client.on("race:pulse", observeEarly);
+  sendRaceText(bob, "LE PHARE");
+  const handoff = waitFor(bob.client, "race:state", (race) => race.relay?.index === 1);
+  sendRaceText(alice, firstLeg.target);
+  const secondLeg = await handoff;
+  assert.deepEqual(earlyPulses, []);
+  bob.client.off("race:pulse", observeEarly);
+  assert.equal(secondLeg.target, "LE PHARE");
+  assert.equal(secondLeg.relay.runnerId, bob.joined.id);
+  const done = waitFor(alice.client, "race:state", (race) => race.phase === "finished");
+  const aliceReview = once(alice.client, "race:review");
+  const bobReview = once(bob.client, "race:review");
+  sendRaceText(bob, secondLeg.target);
+  const result = await done;
+  assert.equal(result.target, "JE VOIS LE PHARE");
+  assert.equal(result.result.reason, "relay_complete");
+  assert.equal(result.result.callsign, "ALICE · BOB");
+  assert(result.result.elapsedMs > 0);
+  assert.deepEqual(result.players.map(({ wins }) => wins), [0, 0]);
+  assert.equal((await aliceReview).decoded, firstLeg.target);
+  assert.equal((await bobReview).decoded, secondLeg.target);
+});
+
 test("race events stay in their channel and a departure ends the countdown", async (t) => {
   const { connect } = await setup(t, { raceCountdownMs: 1000 });
   const alice = await connect("ALICE");

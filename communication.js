@@ -1,4 +1,4 @@
-import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
+import { bindMobileKeySettings, bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live-key.js";
 import { createMorseTimeline } from "./live-timeline.js";
 import { bindChannelInvite } from "./live-invite.js";
 
@@ -6,6 +6,7 @@ const socket = window.io({ reconnection: true, reconnectionDelay: 500, timeout: 
 const sendKey = createKeySender(socket, "key:state");
 const $ = (selector) => document.querySelector(selector);
 bindChannelInvite(socket, $("#channel-invite"));
+bindMobileKeySettings($("#mobile-key-settings"));
 const state = {
   stationId: null, callsign: "", joined: false,
   channelId: null, channels: [], stations: [], busy: true, transmitter: null,

@@ -330,6 +330,7 @@
             <div class="signal secret" id="listen-reveal" aria-label="Réponse masquée"></div>
             <div class="morse-answer-code hidden" id="listen-code"></div>
             <p class="exercise-hint" id="listen-hint">Appuyez sur lecture pour commencer.</p>
+            <button type="button" class="icon-button hidden" id="listen-stop-drill">Quitter l’exercice ciblé</button>
           </div>
           <div class="round-actions">
             <button class="icon-button" id="play-signal" type="button" aria-label="Écouter le signal Morse"><span class="symbol" aria-hidden="true">▶</span><span class="play-text">Écouter</span></button>
@@ -374,6 +375,7 @@
             <div class="signal" id="send-prompt" aria-live="polite">A</div>
             <div class="morse-answer-code hidden" id="send-code" aria-live="polite"></div>
             <p class="exercise-hint" id="send-hint">Une nouvelle cible est tirée dans votre répertoire.</p>
+            <button type="button" class="icon-button hidden" id="send-stop-drill">Quitter l’exercice ciblé</button>
           </div>
           <div class="round-actions">
             <button class="icon-button" id="help-send" type="button"><span class="symbol" aria-hidden="true">?</span><span class="play-text">Aide</span></button>
@@ -501,6 +503,13 @@
       let characterCount = 12;
       let customLetters = ["A", "B", "C", "D"];
       let activeLetters = KOCH_ORDER.slice(0, characterCount);
+      const exerciseParams = new URLSearchParams(location.search);
+      const exerciseLetters = exerciseParams.get("entrainer") ?? "";
+      let drill = /^[A-Z]{1,2}$/.test(exerciseLetters) ? {
+        letters: [...new Set(exerciseLetters)],
+        mode: exerciseParams.get("mode") === "ecoute" ? "listen" : "send",
+        turn: 0
+      } : null;
       let histories = {
         listen: makeHistory(),
         send: makeHistory()
@@ -790,7 +799,9 @@
         listenTimer = null;
         listenResolved = false;
         const size = kind === "letter" ? 1 : Number($("#word-length").value);
-        const text = kind === "letter" ? randomLetter("listen") : randomWord(size, "listen", listenAnswer);
+        const targeted = kind === "letter" && drill?.mode === "listen";
+        const text = targeted ? drill.letters[drill.turn++ % drill.letters.length]
+          : kind === "letter" ? randomLetter("listen") : randomWord(size, "listen", listenAnswer);
         listenAnswer = text;
         $("#listen-answer").value = "";
         $("#listen-answer").maxLength = size;
@@ -798,7 +809,8 @@
         $("#listen-reveal").setAttribute("aria-label", "Réponse masquée");
         $("#listen-code").textContent = "";
         $("#listen-code").classList.add("hidden");
-        $("#listen-hint").textContent = !text
+        $("#listen-stop-drill").classList.toggle("hidden", !targeted);
+        $("#listen-hint").textContent = targeted ? "Exercice d’écoute sur les lettres à retravailler." : !text
           ? `Aucun mot de ${size} lettres ne correspond au répertoire. Ajoutez des lettres ou changez la longueur.`
           : kind === "letter" ? "Le signal est prêt. À vous de jouer !" : `${size} lettres — écoutez bien les espaces.`;
         setFeedback("#listen-feedback", "", "");
@@ -812,12 +824,15 @@
         sendPulses = [];
         lastPulseEndedAt = null;
         const size = sendKind === "letter" ? 1 : Number($("#send-word-length").value);
-        const next = sendKind === "letter" ? randomLetter("send") : randomWord(size, "send", sendTarget);
+        const targeted = sendKind === "letter" && drill?.mode === "send";
+        const next = targeted ? drill.letters[drill.turn++ % drill.letters.length]
+          : sendKind === "letter" ? randomLetter("send") : randomWord(size, "send", sendTarget);
         sendTarget = next;
         $("#send-prompt").textContent = next;
         $("#send-code").textContent = "";
         $("#send-code").classList.add("hidden");
-        $("#send-hint").textContent = !next
+        $("#send-stop-drill").classList.toggle("hidden", !targeted);
+        $("#send-hint").textContent = targeted ? `Exercice ciblé sur ${drill.letters.join(" et ")}.` : !next
           ? `Aucun mot de ${size} lettres ne correspond au répertoire. Ajoutez des lettres ou changez la longueur.`
           : "Une nouvelle cible est tirée dans votre répertoire.";
         renderMorse();
@@ -1236,6 +1251,16 @@
       $("#tab-listen").addEventListener("click", () => switchTab("listen"));
       $("#tab-send").addEventListener("click", () => switchTab("send"));
       $("#tab-explore").addEventListener("click", () => switchTab("explore"));
+      for (const [tab, resetRound] of [["listen", newListenRound], ["send", newSendRound]]) {
+        $(`#${tab}-stop-drill`).addEventListener("click", () => {
+          drill = null;
+          const url = new URL(location.href);
+          url.searchParams.delete("entrainer");
+          url.searchParams.delete("mode");
+          history.replaceState(null, "", url);
+          resetRound();
+        });
+      }
       function switchTab(name) {
         if (paddleDownAt !== null) finishPaddle();
         for (const tab of ["listen", "send", "explore"]) {
@@ -1588,6 +1613,7 @@
       updateTimingReference();
       newListenRound();
       newSendRound();
+      if (drill) switchTab(drill.mode);
       renderExploreInterpretation();
     })();
   </script>

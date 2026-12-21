@@ -25,12 +25,16 @@
 
     <section class="intro race-intro">
       <h1>Course Morse</h1>
-      <p>Retrouvez vos adversaires dans le même canal. Au départ, le premier à envoyer la cible correctement gagne.</p>
+      <p>Affrontez d’autres joueurs ou essayez de battre votre chrono.</p>
+      <div class="race-play-choice" role="group" aria-label="Type de partie">
+        <button type="button" class="quiet" id="play-online" aria-pressed="true">En ligne</button>
+        <button type="button" class="quiet" id="play-solo" aria-pressed="false">Chrono solo</button>
+      </div>
     </section>
     <div class="alert" id="alert" role="alert" hidden></div>
 
     <div class="race-layout">
-      <aside class="panel race-lobby" aria-labelledby="lobby-title">
+      <aside class="panel race-lobby" id="race-lobby" aria-labelledby="lobby-title">
         <div class="panel-head"><h2 id="lobby-title">Salon</h2><span class="channel-state" id="channel-state">Hors canal</span></div>
         <form id="station-form">
           <label for="callsign">Votre indicatif</label>
@@ -83,15 +87,18 @@
             <h2 id="game-title">Manche</h2>
             <span id="race-phase" class="race-phase">En attente</span>
             <span id="race-series" class="race-phase" hidden></span>
+            <span id="race-relay" class="race-phase" hidden></span>
           </div>
           <span id="race-clock" class="race-clock" role="timer" hidden></span>
         </div>
         <div class="race-controls">
-          <div>
+          <div id="race-mode-control">
             <label for="race-mode">Format</label>
             <select id="race-mode" disabled>
               <option value="single">Manche unique</option>
               <option value="series">Premier à 3 victoires</option>
+              <option value="listen">Duel d’écoute</option>
+              <option value="relay">Relais coopératif</option>
             </select>
           </div>
           <div>
@@ -106,6 +113,7 @@
           </div>
           <button type="button" class="race-primary" id="race-start" disabled>▶ Lancer la manche</button>
         </div>
+        <p id="race-personal-best" class="race-personal-best" hidden></p>
         <p id="race-status" role="status">Entrez votre indicatif pour jouer.</p>
         <section class="race-result" id="race-result" aria-label="Résultat de la manche" hidden>
           <div class="race-result-main">
@@ -127,12 +135,13 @@
             <div><dt>Texte décodé</dt><dd id="race-review-decoded"></dd></div>
           </dl>
           <p id="race-review-difference"></p>
+          <a id="race-review-practice" href="index.html" hidden></a>
         </section>
 
         <div class="race-board" id="race-board" data-phase="waiting">
           <div class="race-display">
             <div class="race-target-field" id="race-target-field">
-              <span class="overline">À envoyer</span>
+              <span class="overline" id="race-target-label">À envoyer</span>
               <output id="race-target">—</output>
             </div>
             <div class="race-countdown" id="race-countdown" role="timer" aria-label="Décompte avant le départ" hidden>
@@ -151,7 +160,20 @@
           </div>
         </div>
 
-        <div class="race-key-console">
+        <section class="race-listening" id="race-listening" aria-label="Duel d’écoute" hidden>
+          <button type="button" class="quiet" id="race-listen-play">Activer le son du duel</button>
+          <p id="race-listen-status" role="status"></p>
+          <form id="race-answer-form" hidden>
+            <label for="race-answer">Votre réponse</label>
+            <div class="inline">
+              <input id="race-answer" type="text" maxlength="160" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <button type="submit" id="race-answer-submit" disabled>Valider</button>
+            </div>
+          </form>
+          <p id="race-answer-message" role="status"></p>
+        </section>
+
+        <div class="race-key-console" id="race-key-console">
           <div class="race-compact-target">
             <div><span class="overline" id="race-dock-label">À envoyer</span><output id="race-dock-target">—</output></div>
             <button type="button" class="quiet" id="race-dock-reset">Effacer</button>
@@ -168,6 +190,12 @@
           <div class="range-control"><label for="wpm">Vitesse d’émission</label><span><output id="wpm-value" for="wpm">12</output> WPM</span><input id="wpm" type="range" min="5" max="40" value="12"></div>
           <label class="check"><input id="sound-enabled" type="checkbox" checked> Son du KEY</label>
         </div>
+        <details id="mobile-key-settings">
+          <summary>KEY sur mobile</summary>
+          <label for="key-hand">Placement</label>
+          <select id="key-hand"><option value="full">Pleine largeur</option><option value="left">À gauche</option><option value="right">À droite</option></select>
+          <label class="check"><input type="checkbox" id="key-vibration"> Vibration tactile (si disponible)</label>
+        </details>
       </section>
     </div>
   </main>

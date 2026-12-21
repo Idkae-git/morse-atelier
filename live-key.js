@@ -21,7 +21,9 @@ export function bindMorseKey(button, { onPress, onRelease }) {
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
     press(pointerSource(event));
+    if (event.pointerType === "touch" && document.documentElement.dataset.keyVibration === "true") navigator.vibrate?.(12);
   });
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
     button.addEventListener(name, (event) => {
       if (source === pointerSource(event)) release();
@@ -48,6 +50,31 @@ export function bindMorseKey(button, { onPress, onRelease }) {
   return { release: () => release(), cancel: () => release(false) };
 }
 
+export function bindMobileKeySettings(container) {
+  const hand = container.querySelector("select");
+  const vibration = container.querySelector("input");
+  const root = document.documentElement;
+  function load() {
+    const saved = localStorage.getItem("morse-key-hand");
+    hand.value = saved === "left" || saved === "right" ? saved : "full";
+    vibration.checked = localStorage.getItem("morse-key-vibration") === "true";
+    root.dataset.keyHand = hand.value;
+    root.dataset.keyVibration = String(vibration.checked);
+  }
+  hand.addEventListener("change", () => {
+    localStorage.setItem("morse-key-hand", hand.value);
+    root.dataset.keyHand = hand.value;
+  });
+  vibration.addEventListener("change", () => {
+    localStorage.setItem("morse-key-vibration", String(vibration.checked));
+    root.dataset.keyVibration = String(vibration.checked);
+  });
+  window.addEventListener("storage", (event) => {
+    if (!event.key || event.key === "morse-key-hand" || event.key === "morse-key-vibration") load();
+  });
+  load();
+}
+
 export function createKeySender(socket, eventName) {
   let sessionId = null;
   let sequence = 0;
@@ -66,14 +93,14 @@ export function createKeySender(socket, eventName) {
   };
 }
 
-export function startKeyTone(context, { tone, volume }, startAt = context.currentTime) {
+export function startKeyTone(context, { tone, volume }, startAt = context.currentTime, destination = context.destination) {
   const oscillator = context.createOscillator();
   const gain = context.createGain();
   oscillator.type = "sine";
   oscillator.frequency.setValueAtTime(tone, startAt);
   gain.gain.setValueAtTime(0, startAt);
   gain.gain.linearRampToValueAtTime(volume / 100 * 0.35, startAt + 0.008);
-  oscillator.connect(gain).connect(context.destination);
+  oscillator.connect(gain).connect(destination);
   oscillator.start(startAt);
   return { oscillator, gain, context, stopped: false };
 }
