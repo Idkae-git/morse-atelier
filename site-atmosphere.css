@@ -20,13 +20,53 @@
   text-shadow: 0 1px 5px #02060e, 0 0 14px #02060e;
 }
 
-.network-page .topline { flex-wrap: wrap; }
+:root {
+  --site-header-offset: 72px;
+  scroll-padding-block-start: var(--site-header-offset);
+  scrollbar-gutter: stable;
+}
+.site-header {
+  position: sticky;
+  z-index: 10;
+  inset-block-start: 0;
+  border-bottom: 1px solid var(--line);
+  background: #111720f5;
+}
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: min(1320px, calc(100% - 40px));
+  min-height: 64px;
+  margin-inline: auto;
+}
+.site-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.site-brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #48563c;
+  border-radius: 12px;
+  color: var(--accent);
+  background: #202a1b;
+}
 .site-nav {
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   width: min(100%, 320px);
-  margin-inline-start: auto;
   padding: 3px 3px 5px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -66,16 +106,22 @@
 
 @media (max-width: 720px) {
   .network-canvas { --network-opacity: .7; }
-  .site-nav { width: 100%; margin-inline-start: 0; }
+  :root { --site-header-offset: 62px; }
+  .site-header-inner { width: calc(100% - 24px); min-height: 54px; }
+  .site-brand { display: none; }
+  .site-nav { width: 100%; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 
+  .site-header { view-transition-name: morse-site-header; }
   .site-nav-mark { view-transition-name: morse-nav-active; }
   .site-nav a { transition: color 140ms ease, background-color 140ms ease; }
   ::view-transition-old(root) { animation: morse-page-out 290ms ease-in both; }
   ::view-transition-new(root) { animation: morse-page-in 360ms cubic-bezier(.22,.7,.25,1) both; }
+  ::view-transition-old(morse-site-header) { animation: none; opacity: 0; }
+  ::view-transition-new(morse-site-header) { animation: none; opacity: 1; }
   ::view-transition-group(morse-nav-active) { animation-duration: 360ms; }
 
   @keyframes morse-page-out {

@@ -10,10 +10,9 @@
   <script src="site-network.js" defer></script>
 </head>
 <body class="network-page station-page">
-  <main class="shell">
-    <header class="topline">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / STATION</span></a>
-      <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="site-brand" href="index.html"><span class="site-brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
       <nav class="site-nav" data-current="station" aria-label="Modes Morse">
         <a href="index.html">Atelier</a>
         <span aria-current="page">Station</span>
@@ -21,12 +20,17 @@
         <a href="mission.html">Mission</a>
         <span class="site-nav-mark" aria-hidden="true"></span>
       </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="page-status">
+      <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
       <dl class="header-stats">
         <div><dt>Indicatif</dt><dd id="header-callsign">—</dd></div>
         <div><dt>RTT</dt><dd><span id="rtt">—</span> ms</dd></div>
         <div><dt>Stations</dt><dd id="station-count">0</dd></div>
       </dl>
-    </header>
+    </div>
 
     <section class="intro station-intro">
       <div>

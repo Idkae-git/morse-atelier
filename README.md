@@ -22,6 +22,8 @@ npm test      # tests unitaires et intégration Socket.IO
 
 L'atelier `index.html` reste utilisable directement, sans serveur et sans réseau. Ses réglages, scores et historiques restent stockés sous la clé locale `morse-training-v1`. La station emploie des clés `morse-live-*` séparées.
 
+Le catalogue intégré à l’Atelier contient 12 678 mots français de 2 à 10 lettres. Il conserve les mots d’origine et ajoute les lemmes de [Lexique 3.83](https://openlexicon.fr/datasets-info/Lexique383/README-Lexique.html) de Boris New et Christophe Pallier dont la fréquence atteint 1 occurrence par million dans les livres ou les sous-titres. Les entrées ont été normalisées de A à Z et dédoublonnées. Seul ce catalogue adapté est sous licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr).
+
 Le fond réseau est partagé par les quatre pages. Le tag `version-1` conserve le site tel qu’il était avant l’ajout de ce fond et des transitions de navigation.
 
 ## Architecture

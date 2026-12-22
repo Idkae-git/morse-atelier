@@ -11,10 +11,9 @@
   <script src="site-network.js" defer></script>
 </head>
 <body class="race-page network-page">
-  <main class="shell race-shell">
-    <header class="topline">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
-      <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="site-brand" href="index.html"><span class="site-brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
       <nav class="site-nav" data-current="race" aria-label="Modes Morse">
         <a href="index.html">Atelier</a>
         <a href="communication.html">Station</a>
@@ -22,8 +21,12 @@
         <a href="mission.html">Mission</a>
         <span class="site-nav-mark" aria-hidden="true"></span>
       </nav>
-    </header>
-
+    </div>
+  </header>
+  <main class="shell race-shell">
+    <div class="page-status">
+      <div class="connection" role="status"><i id="connection-light" aria-hidden="true"></i><span id="connection-status">Connexion…</span></div>
+    </div>
     <section class="intro race-intro">
       <h1>Course Morse</h1>
       <div class="race-play-choice" role="group" aria-label="Type de partie">

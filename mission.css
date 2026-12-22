@@ -44,7 +44,6 @@
 .mission-key-panel .quiet { margin-top:7px; }
 @media (max-width:720px) {
   .mission-layout { grid-template-columns:minmax(0,1fr); }
-  .mission-page[data-mission-active] .topline { margin-bottom:12px; }
   .mission-page[data-mission-active] .mission-intro { margin-bottom:12px; }
   .mission-page[data-mission-active] .mission-intro h1 { font-size:clamp(23px,6.6vw,35px); }
   .mission-page[data-mission-active] .mission-intro p { display:none; }
