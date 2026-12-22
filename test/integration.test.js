@@ -70,7 +70,7 @@ function sendRaceText(station, text) {
   }
 }
 
-test("the mission validates five coordinates, swaps roles and reconnects a reserved seat", async (t) => {
+test("the mission validates progressive messages and checkpoints, swaps roles and reconnects a reserved seat", async (t) => {
   const route = ["A2", "B4", "D4", "E2", "F5"];
   const { connect } = await setup(t, { pickMissionRoute: () => route, maxEventsPerSecond: 1000 });
   let alice = await connect("ALICE");
@@ -84,8 +84,8 @@ test("the mission validates five coordinates, swaps roles and reconnects a reser
   const bobJoin = once(bob.client, "mission:joined");
   bob.client.emit("mission:join", { id, name: "BOB" });
   await bobJoin;
-  assert.equal((await aliceActive).coordinates, "A2");
-  assert.equal((await bobActive).coordinates, null);
+  assert.equal((await aliceActive).message, "A2");
+  assert.equal((await bobActive).message, null);
   const full = once(observer.client, "protocol:error");
   observer.client.emit("mission:join", { id, name: "OBSERVER" });
   assert.match((await full).message, /attribuées/);
@@ -99,46 +99,79 @@ test("the mission validates five coordinates, swaps roles and reconnects a reser
 
   const leaked = [];
   bob.client.on("mission:decoded", (decoded) => leaked.push(decoded));
-  for (const [index, coordinate] of route.entries()) {
+  function transmit(station, message) {
+    for (const [wordIndex, word] of message.split(" ").entries()) {
+      for (const [letterIndex, character] of [...word].entries()) {
+        for (const [markIndex, mark] of [...MORSE[character]].entries()) {
+          const emit = (state, advance) => {
+            station.clock += advance;
+            station.client.emit("mission:key", {
+              state, timestamp: station.clock, sequence: ++station.sequence, sessionId: station.session.sessionId
+            });
+          };
+          emit(1, markIndex ? 100 : letterIndex ? 300 : wordIndex ? 700 : 100);
+          emit(0, mark === "-" ? 300 : 100);
+        }
+      }
+    }
+  }
+  const transmissions = [
+    { index: 0, message: "A2", coordinate: "A2" },
+    { index: 1, message: "CAP S1 E2", coordinate: "B4" },
+    { index: 2, message: "DE JETEE S3 E2", coordinate: "D4" },
+    { index: 3, message: "VIA S1", coordinate: "E4", passage: true },
+    { index: 3, message: "PUIS O2", coordinate: "E2" },
+    { index: 4, message: "CLE AZUR AMBRE", coordinate: "F5" }
+  ];
+  for (const [packet, { index, message, coordinate, passage }] of transmissions.entries()) {
     const [radio, navigator] = index % 2 === 0 ? [alice, bob] : [bob, alice];
-    if (index === 0) {
+    if (packet === 0) {
       const hint = waitFor(navigator.client, "mission:state", (state) => Boolean(state.hint));
       navigator.client.emit("mission:hint");
       assert.equal((await hint).penalty, 15);
     }
-    const ready = waitFor(navigator.client, "mission:state", (state) => state.radioReady);
-    for (const [letterIndex, character] of [...coordinate].entries()) {
-      for (const [markIndex, mark] of [...MORSE[character]].entries()) {
-        const emit = (state, advance) => {
-          radio.clock += advance;
-          radio.client.emit("mission:key", {
-            state, timestamp: radio.clock, sequence: ++radio.sequence, sessionId: radio.session.sessionId
-          });
-        };
-        emit(1, letterIndex && !markIndex ? 300 : 100);
-        emit(0, mark === "-" ? 300 : 100);
-      }
+    if (index === 1) {
+      const bypass = waitFor(radio.client, "mission:decoded", (decoded) => decoded === "B4");
+      transmit(radio, "B4");
+      await bypass;
+      const rejectedGuess = once(navigator.client, "mission:clear");
+      navigator.client.emit("mission:guess", "B4");
+      radio.client.emit("mission:clear");
+      await rejectedGuess;
     }
+    const ready = waitFor(navigator.client, "mission:state", (state) => state.radioReady);
+    transmit(radio, message);
     const authorized = await ready;
     assert.equal(authorized.role, "navigation");
-    assert.equal(authorized.coordinates, null);
+    assert.equal(authorized.message, null);
     if (index === 0) {
       assert.deepEqual(leaked, []);
       const wrong = waitFor(navigator.client, "mission:state", (state) => state.wrong.includes("F6"));
       navigator.client.emit("mission:guess", "F6");
       assert.equal((await wrong).penalty, 25);
     }
-    const solved = waitFor(navigator.client, "mission:state", (state) => state.found.length === index + 1);
+    const solved = waitFor(navigator.client, "mission:state", (state) =>
+      passage ? state.stage?.leg === 1 : state.found.length === index + 1);
     navigator.client.emit("mission:guess", coordinate);
     const state = await solved;
+    if (passage) {
+      assert.equal(state.passage, "E4");
+      assert.equal(state.found.length, index);
+      assert.equal(state.role, "navigation");
+      assert.equal(state.radioReady, false);
+      continue;
+    }
     assert.deepEqual(state.found, route.slice(0, index + 1));
     if (index < route.length - 1) {
       assert.equal(state.role, "radio");
-      assert.equal(state.coordinates, route[index + 1]);
+      assert.equal(state.message, transmissions[packet + 1].message);
+      assert.equal(state.trail.length, index + 1);
     } else {
       assert.equal(state.phase, "finished");
       assert.equal(state.errors, 1);
       assert.equal(state.penalty, 25);
+      assert.deepEqual(state.trail.filter(({ seal }) => seal?.word === "AZUR" || seal?.word === "AMBRE")
+        .map(({ seal }) => seal.value).sort(), ["5", "F"]);
     }
   }
 });

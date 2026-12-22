@@ -2,22 +2,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { ProtocolError, validateJoin } from "./protocol.js";
 import { TransmissionSession } from "./transmission-session.js";
+import { buildMissionRoute, MISSION_ROUTES } from "./mission-route.js";
 
 const MAP_ROWS = ["A", "B", "C", "D", "E", "F"];
-const CLUES = {
-  A2: "Cherchez l’ancienne jetée.", A5: "Repérez le phare à l’entrée de la baie.",
-  B1: "La balise se trouve au bout de la plage.", B4: "Le pont enjambe un bras de mer.",
-  C2: "La balise est cachée à la lisière du bois.", C5: "Un abri de pierre domine le sentier.",
-  D1: "Cherchez la petite crique.", D4: "La tour de garde surplombe la forêt.",
-  E2: "Repérez la source dans les terres.", E5: "Le cairn marque le sommet.",
-  F3: "L’épave sert de dernier repère.", F5: "L’antenne se dresse près de la côte."
-};
-const ROUTES = [
-  ["A2", "B4", "D4", "E2", "F5"],
-  ["A5", "C5", "C2", "D1", "F3"],
-  ["B1", "C2", "D4", "E5", "F5"],
-  ["A5", "B4", "D1", "E2", "F3"]
-];
 const ROOM_TTL = 30 * 60 * 1000;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const fail = (message) => { throw new ProtocolError("MISSION", message); };
@@ -37,22 +24,26 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
   }
 
   function operator(room) { return room.players[room.found.length % 2]; }
-  function target(room) { return room.route[room.found.length]; }
+  function currentStage(room) { return room.plan.stages[room.found.length]; }
+  function currentLeg(room) { return currentStage(room)?.legs[room.leg]; }
 
   function broadcast(room) {
+    const stage = currentStage(room);
     const state = {
       phase: phase(room), assisted: room.assisted, total: room.route.length,
       players: room.players.map(({ name, socket }) => ({ name, online: Boolean(socket) })),
       found: room.found, wrong: [...room.wrong], radioReady: room.radioReady,
       hint: room.hint, elapsedMs: elapsed(room), penalty: room.penalty, errors: room.errors,
-      landmark: room.found.length ? CLUES[room.found.at(-1)] : ""
+      trail: room.plan.notes.slice(0, room.found.length), passage: room.passage,
+      stage: stage ? {
+        title: stage.title, rule: stage.rule, leg: room.leg, legs: stage.legs.length
+      } : null
     };
     for (const [index, player] of room.players.entries()) {
       const radio = operator(room) === player;
       player.socket?.emit("mission:state", {
         ...state, player: index, role: radio ? "radio" : "navigation",
-        coordinates: radio && !room.finished ? target(room) : null,
-        clue: radio && !room.finished ? CLUES[target(room)] : null
+        message: radio ? currentLeg(room)?.message ?? null : null
       });
     }
   }
@@ -109,28 +100,33 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       }
     } else {
       cleanup(room);
+      if (!room.radioReady) {
+        for (const other of room.players) other.socket?.emit("mission:clear");
+      }
       broadcast(room);
     }
   }
 
-  function freshRound(room) {
+  function resetLeg(room) {
     room.wrong = new Set();
-    room.mistakesThisSignal = 0;
     room.radioReady = false;
     room.hint = "";
     room.pulses = [];
   }
 
   function newRun(room) {
-    const available = ROUTES.filter((route) => route.some((coordinate, index) => coordinate !== room.route?.[index]));
+    const available = MISSION_ROUTES.filter((route) => route.some((coordinate, index) => coordinate !== room.route?.[index]));
     room.route = [...pickRoute(available)];
+    room.plan = buildMissionRoute(room.route);
     room.found = [];
+    room.leg = 0;
+    room.passage = null;
     room.errors = 0;
     room.penalty = 0;
     room.elapsed = 0;
     room.since = null;
     room.finished = false;
-    freshRound(room);
+    resetLeg(room);
     beginClock(room);
   }
 
@@ -142,7 +138,10 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       cleanup(room);
       socket.emit("mission:joined", { id: room.id, seat: player.seat });
       broadcast(room);
-      if (room.radioReady) socket.emit("mission:recording", room.pulses);
+      if (room.radioReady) {
+        socket.emit("mission:recording", room.pulses);
+        if (room.assisted || operator(room) === player) socket.emit("mission:decoded", currentLeg(room).message);
+      }
     }
     function newPlayer(name) {
       const { callsign } = validateJoin({ callsign: name });
@@ -193,29 +192,32 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       const { room, player } = joined.get(socket.id) ?? {};
       if (!room || phase(room) !== "active" || operator(room) === player || room.hint) return;
       room.penalty += 15;
-      room.hint = `La balise se trouve sur la ligne ${target(room)[0]}.`;
+      room.hint = `La case à valider se trouve sur la ligne ${currentLeg(room).target[0]}.`;
       broadcast(room);
     }));
     socket.on("mission:guess", guarded((coordinate) => {
       const { room, player } = joined.get(socket.id) ?? {};
       if (!room || phase(room) !== "active" || operator(room) === player || !room.radioReady ||
         typeof coordinate !== "string" || coordinate.length !== 2 || !MAP_ROWS.includes(coordinate[0]) ||
-        !/^[1-6]$/.test(coordinate[1]) || room.wrong.has(coordinate)) return;
-      if (coordinate === target(room)) {
-        room.found.push(coordinate);
-        freshRound(room);
-        if (room.found.length === room.route.length) {
-          stopClock(room);
-          room.finished = true;
+        !/^[1-6]$/.test(coordinate[1]) || room.wrong.has(coordinate) || room.found.includes(coordinate) || coordinate === room.passage) return;
+      const { legs } = currentStage(room);
+      if (coordinate === currentLeg(room).target) {
+        if (room.leg + 1 < legs.length) {
+          room.passage = coordinate;
+          room.leg += 1;
+        } else {
+          room.found.push(coordinate);
+          room.leg = 0;
+          if (room.found.length === room.route.length) {
+            stopClock(room);
+            room.finished = true;
+          }
         }
+        resetLeg(room);
       } else {
         room.wrong.add(coordinate);
         room.errors += 1;
         room.penalty += 10;
-        if (++room.mistakesThisSignal === 3) {
-          room.radioReady = false;
-          room.mistakesThisSignal = 0;
-        }
       }
       broadcast(room);
     }));
@@ -245,7 +247,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
           if (name !== "signal:decoded" || !data.character) return;
           player.socket?.emit("mission:decoded", data.decoded);
           if (room.assisted) partner.socket?.emit("mission:decoded", data.decoded);
-          if (data.decoded.replaceAll(" ", "") === target(room)) {
+          if (data.decoded.replaceAll(" ", "") === currentLeg(room).message.replaceAll(" ", "")) {
             room.radioReady = true;
             endSignal(room, "mission_coordinate");
             broadcast(room);

@@ -24,7 +24,7 @@
     </header>
     <section class="mission-intro">
       <h1>Le jeu de piste Morse</h1>
-      <p>À deux, retrouvez cinq balises. La radio transmet les coordonnées au KEY, la navigation place le repère sur la carte. Vous échangez les rôles à chaque balise.</p>
+      <p>À deux, suivez la piste jusqu’au coffre. Transmettez les messages au KEY, interprétez les itinéraires et rassemblez les scellés. Vous changez de rôle après chaque balise.</p>
     </section>
     <p id="mission-error" class="alert" role="alert" hidden></p>
     <div class="mission-layout">
@@ -40,6 +40,10 @@
         <div id="mission-session" hidden>
           <div class="panel-head"><h2 id="mission-role">Votre rôle</h2><button class="quiet" id="mission-leave" type="button">Quitter</button></div>
           <p id="mission-team"></p>
+          <div class="mission-instructions" id="mission-instructions" hidden>
+            <h3 id="mission-stage"></h3>
+            <p id="mission-rule"></p>
+          </div>
           <p id="mission-status" role="status"></p>
           <div id="mission-share" class="station-actions">
             <button type="button" class="mission-action" id="mission-invite">Copier le lien d’invitation</button>
@@ -47,10 +51,13 @@
             <span id="mission-share-status" role="status"></span>
           </div>
           <div id="mission-clue" hidden>
-            <span class="overline">Coordonnées à transmettre</span>
-            <output id="mission-coordinate"></output>
-            <p id="mission-description"></p>
-            <p id="mission-reference"></p>
+            <span class="overline">Message à transmettre</span>
+            <output id="mission-message"></output>
+            <p id="mission-send-progress"></p>
+            <details id="mission-reference-guide">
+              <summary>Correspondances Morse</summary>
+              <p id="mission-reference"></p>
+            </details>
           </div>
           <p id="mission-hint-text"></p>
           <div class="station-actions" id="mission-navigation" hidden>
@@ -77,9 +84,13 @@
           <div><h2 id="mission-map-title">Carte de l’île</h2><p id="mission-progress">0 / 5 balises</p></div>
           <div class="mission-time"><output id="mission-clock" aria-label="Temps total">00:00</output><span id="mission-penalty"></span></div>
         </div>
+        <p class="mission-compass" id="mission-compass" hidden>N ↑ · E → · S ↓ · O ←</p>
         <div class="mission-map" id="mission-map" role="group" aria-label="Coordonnées de la carte"></div>
-        <p class="mission-legend">Les environs se révèlent quand vous trouvez une balise.</p>
-        <p id="mission-landmark" role="status"></p>
+        <p class="mission-legend">Les environs et les scellés se révèlent à chaque balise.</p>
+        <details id="mission-notebook" hidden>
+          <summary>Carnet de piste</summary>
+          <ol id="mission-trail"></ol>
+        </details>
       </section>
     </div>
   </main>
