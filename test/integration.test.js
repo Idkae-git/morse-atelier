@@ -70,6 +70,23 @@ function sendRaceText(station, text) {
   }
 }
 
+function transmitMission(station, message, unit = 100) {
+  for (const [wordIndex, word] of message.split(" ").entries()) {
+    for (const [letterIndex, character] of [...word].entries()) {
+      for (const [markIndex, mark] of [...MORSE[character]].entries()) {
+        const emit = (state, advance) => {
+          station.clock += advance * unit;
+          station.client.emit("mission:key", {
+            state, timestamp: station.clock, sequence: ++station.sequence, sessionId: station.session.sessionId
+          });
+        };
+        emit(1, markIndex ? 1 : letterIndex ? 3 : wordIndex ? 7 : 1);
+        emit(0, mark === "-" ? 3 : 1);
+      }
+    }
+  }
+}
+
 test("the mission validates progressive messages and checkpoints, swaps roles and reconnects a reserved seat", async (t) => {
   const route = ["A2", "B4", "D4", "E2", "F5"];
   const { connect } = await setup(t, { pickMissionRoute: () => route, maxEventsPerSecond: 1000 });
@@ -99,29 +116,13 @@ test("the mission validates progressive messages and checkpoints, swaps roles an
 
   const leaked = [];
   bob.client.on("mission:decoded", (decoded) => leaked.push(decoded));
-  function transmit(station, message) {
-    for (const [wordIndex, word] of message.split(" ").entries()) {
-      for (const [letterIndex, character] of [...word].entries()) {
-        for (const [markIndex, mark] of [...MORSE[character]].entries()) {
-          const emit = (state, advance) => {
-            station.clock += advance;
-            station.client.emit("mission:key", {
-              state, timestamp: station.clock, sequence: ++station.sequence, sessionId: station.session.sessionId
-            });
-          };
-          emit(1, markIndex ? 100 : letterIndex ? 300 : wordIndex ? 700 : 100);
-          emit(0, mark === "-" ? 300 : 100);
-        }
-      }
-    }
-  }
   const transmissions = [
     { index: 0, message: "A2", coordinate: "A2" },
-    { index: 1, message: "CAP S1 E2", coordinate: "B4" },
-    { index: 2, message: "DE JETEE S3 E2", coordinate: "D4" },
-    { index: 3, message: "VIA S1", coordinate: "E4", passage: true },
-    { index: 3, message: "PUIS O2", coordinate: "E2" },
-    { index: 4, message: "CLE AZUR AMBRE", coordinate: "F5" }
+    { index: 1, message: "S1 E2", coordinate: "B4" },
+    { index: 2, message: "JE S3 E2", coordinate: "D4" },
+    { index: 3, message: "S1", coordinate: "E4", passage: true },
+    { index: 3, message: "O2", coordinate: "E2" },
+    { index: 4, message: "AZ AM", coordinate: "F5" }
   ];
   for (const [packet, { index, message, coordinate, passage }] of transmissions.entries()) {
     const [radio, navigator] = index % 2 === 0 ? [alice, bob] : [bob, alice];
@@ -132,7 +133,7 @@ test("the mission validates progressive messages and checkpoints, swaps roles an
     }
     if (index === 1) {
       const bypass = waitFor(radio.client, "mission:decoded", (decoded) => decoded === "B4");
-      transmit(radio, "B4");
+      transmitMission(radio, "B4");
       await bypass;
       const rejectedGuess = once(navigator.client, "mission:clear");
       navigator.client.emit("mission:guess", "B4");
@@ -140,7 +141,7 @@ test("the mission validates progressive messages and checkpoints, swaps roles an
       await rejectedGuess;
     }
     const ready = waitFor(navigator.client, "mission:state", (state) => state.radioReady);
-    transmit(radio, message);
+    transmitMission(radio, message);
     const authorized = await ready;
     assert.equal(authorized.role, "navigation");
     assert.equal(authorized.message, null);
@@ -170,10 +171,34 @@ test("the mission validates progressive messages and checkpoints, swaps roles an
       assert.equal(state.phase, "finished");
       assert.equal(state.errors, 1);
       assert.equal(state.penalty, 25);
-      assert.deepEqual(state.trail.filter(({ seal }) => seal?.word === "AZUR" || seal?.word === "AMBRE")
+      assert.deepEqual(state.trail.filter(({ seal }) => seal?.word === "AZ" || seal?.word === "AM")
         .map(({ seal }) => seal.value).sort(), ["5", "F"]);
     }
   }
+});
+
+test("guided missions use slower Morse and give a free hint and first mistake", async (t) => {
+  const { connect } = await setup(t, { pickMissionRoute: () => ["A2", "B4", "D4", "E2", "F5"] });
+  const alice = await connect("ALICE");
+  const bob = await connect("BOB");
+  const room = once(alice.client, "mission:joined");
+  alice.client.emit("mission:create", { name: "ALICE" });
+  const active = waitFor(bob.client, "mission:state", (state) => state.phase === "active");
+  bob.client.emit("mission:join", { id: (await room).id, name: "BOB" });
+  assert.equal((await active).wpm, 10);
+  const hint = waitFor(bob.client, "mission:state", (state) => Boolean(state.hint));
+  bob.client.emit("mission:hint");
+  assert.equal((await hint).penalty, 0);
+  const ready = waitFor(bob.client, "mission:state", (state) => state.radioReady);
+  const transcription = waitFor(bob.client, "mission:decoded", (message) => message === "A2");
+  transmitMission(alice, "A2", 120);
+  await Promise.all([ready, transcription]);
+  const first = waitFor(bob.client, "mission:state", (state) => state.errors === 1);
+  bob.client.emit("mission:guess", "A1");
+  assert.equal((await first).penalty, 0);
+  const second = waitFor(bob.client, "mission:state", (state) => state.errors === 2);
+  bob.client.emit("mission:guess", "A3");
+  assert.equal((await second).penalty, 5);
 });
 
 test("station calls are private and transmitting releases an advisory queue position", async (t) => {

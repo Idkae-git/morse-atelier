@@ -97,7 +97,7 @@ Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` ave
 
 ### Jeu de piste, appels et messages
 
-Dans **Mission**, l’hôte partage son lien avec une deuxième personne. La radio transmet au KEY à 12 WPM. La navigation part d’une coordonnée directe, suit des caps depuis les balises, puis valide un point de passage avant la suite du trajet. Les scellés des quatre premières balises donnent les coordonnées du coffre lorsqu’on combine les deux codes transmis. Les joueurs alternent après chaque balise. Une erreur ajoute 10 secondes et un indice ajoute 15 secondes. La mission se met en pause si l’un des joueurs perd sa connexion. L’option de transcription aide à débuter.
+Dans **Mission**, l’hôte partage son lien avec une deuxième personne. La radio transmet au KEY et la navigation choisit puis valide les repères sur la carte de l’île. Les messages courts introduisent les caps, les points de passage et les deux scellés du coffre. Le parcours se trace sur la carte au fil des découvertes. Les joueurs alternent après chaque balise. Le mode guidé propose 10 WPM, une transcription, des indices gratuits et une première erreur sans pénalité à chaque transmission. Le mode sans transcription se joue à 12 WPM, avec 10 secondes par erreur et 15 secondes par indice. La mission se met en pause lors d’une déconnexion.
 
 Dans **Station**, les boutons **Appeler** et **Demander la parole** sont liés au canal actif. Sélectionnez une impulsion ou un silence dans le RX pour voir la mesure et l’écouter à demi-vitesse.
 

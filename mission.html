@@ -26,7 +26,7 @@
   <main class="shell mission-shell">
     <section class="mission-intro">
       <h1>Le jeu de piste Morse</h1>
-      <p>À deux, suivez la piste jusqu’au coffre. Transmettez les messages au KEY, interprétez les itinéraires et rassemblez les scellés. Vous changez de rôle après chaque balise.</p>
+      <p>Explorez l’île à deux, de la première balise jusqu’au coffre. Au fil des découvertes, la carte se trace et le carnet se remplit. Vous échangez les rôles après chaque balise.</p>
     </section>
     <p id="mission-error" class="alert" role="alert" hidden></p>
     <div class="mission-layout">
@@ -34,7 +34,7 @@
         <form id="mission-entry">
           <label for="mission-name">Votre indicatif</label>
           <input id="mission-name" maxlength="16" minlength="2" autocomplete="nickname" required>
-          <label class="check" id="mission-assist-choice"><input type="checkbox" id="mission-assisted" checked> Afficher la transcription Morse pendant la mission</label>
+          <label class="check" id="mission-assist-choice"><input type="checkbox" id="mission-assisted" checked> Mode guidé · transcription, indices gratuits et 10 WPM</label>
           <button type="submit" class="mission-action" id="mission-enter" disabled>Créer une mission</button>
           <button type="button" class="quiet" id="mission-new" hidden>Créer une autre mission</button>
         </form>
@@ -59,6 +59,7 @@
             <details id="mission-reference-guide">
               <summary>Correspondances Morse</summary>
               <p id="mission-reference"></p>
+              <p id="mission-pace"></p>
             </details>
           </div>
           <p id="mission-hint-text"></p>
@@ -66,13 +67,14 @@
             <button type="button" class="quiet" id="mission-audio">Activer le son</button>
             <button type="button" class="quiet" id="mission-replay" disabled>Réécouter</button>
             <button type="button" class="quiet" id="mission-hint">Indice (+15 s)</button>
+            <a class="quiet mission-notebook-link" id="mission-notebook-link" href="#mission-notebook" hidden>Carnet</a>
           </div>
           <div id="mission-trace" hidden>
             <div class="timeline" id="mission-timeline" aria-label="Signal de la balise"></div>
             <output id="mission-decoded" aria-label="Texte décodé"></output>
           </div>
           <div class="station-actions" id="mission-result" hidden>
-            <button type="button" class="mission-action" id="mission-restart">Repartir à deux</button>
+            <button type="button" class="mission-action" id="mission-restart">Explorer un autre parcours</button>
           </div>
         </div>
         <div class="mission-key-panel" id="mission-key-panel" hidden>
@@ -86,9 +88,21 @@
           <div><h2 id="mission-map-title">Carte de l’île</h2><p id="mission-progress">0 / 5 balises</p></div>
           <div class="mission-time"><output id="mission-clock" aria-label="Temps total">00:00</output><span id="mission-penalty"></span></div>
         </div>
+        <ol class="mission-steps" id="mission-steps" aria-label="Étapes de la piste">
+          <li>Départ</li><li>Cap</li><li>Repère</li><li>Passage</li><li>Coffre</li>
+        </ol>
         <p class="mission-compass" id="mission-compass" hidden>N ↑ · E → · S ↓ · O ←</p>
-        <div class="mission-map" id="mission-map" role="group" aria-label="Coordonnées de la carte"></div>
-        <p class="mission-legend">Les environs et les scellés se révèlent à chaque balise.</p>
+        <div class="mission-chart">
+          <canvas id="mission-path" aria-hidden="true"></canvas>
+          <div class="mission-map" id="mission-map" role="group" aria-label="Repères de la carte"></div>
+        </div>
+        <div class="mission-discovery" id="mission-discovery" hidden>
+          <strong></strong><span></span>
+        </div>
+        <div class="mission-choose" id="mission-choose" hidden>
+          <p id="mission-map-feedback" role="status">Choisissez un repère.</p>
+          <button type="button" class="mission-action" id="mission-confirm" disabled>Valider le repère</button>
+        </div>
         <details id="mission-notebook" hidden>
           <summary>Carnet de piste</summary>
           <ol id="mission-trail"></ol>

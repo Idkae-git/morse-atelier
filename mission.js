@@ -9,6 +9,9 @@ const sendKey = createKeySender(socket, "mission:key");
 const entry = $("#mission-entry");
 const keyButton = $("#key");
 const board = $("#mission-map");
+const chart = board.parentElement;
+const pathCanvas = $("#mission-path");
+const stages = [...$("#mission-steps").children];
 const trace = createMorseTimeline($("#mission-timeline"), "Le signal arrive ici.");
 const name = $("#mission-name");
 name.value = localStorage.getItem("morse-live-callsign") || "";
@@ -16,8 +19,7 @@ const audioSettings = {
   tone: Number(localStorage.getItem("morse-live-tone")) || 600,
   volume: Number(localStorage.getItem("morse-live-volume") ?? 35)
 };
-const terrain = ["whwwhw", "hlhlww", "wlllhw", "hllhlw", "wlhllw", "wwhlhw"];
-const land = { w: ["water", "≈", "mer"], l: ["land", "♧", "bois"], h: ["hill", "▲", "relief"] };
+const mapRows = "ABCDEF";
 const cells = new Map();
 let missionId = new URLSearchParams(location.hash.slice(1)).get("mission");
 let mission = null;
@@ -29,6 +31,10 @@ let pulses = [];
 let clockTimer;
 let playing = false;
 let playback;
+let selectedCoordinate = null;
+let submitting = false;
+let newMarker = null;
+let markerTimer;
 
 const player = createSignalPlayer(getAudio, () => audioSettings);
 
@@ -37,24 +43,28 @@ function getAudio() {
   return audio;
 }
 
-for (const [row, line] of terrain.entries()) {
-  for (const [column, surface] of [...line].entries()) {
-    const coordinate = `${"ABCDEF"[row]}${column + 1}`;
+for (const letter of mapRows) {
+  for (let column = 0; column < 6; column += 1) {
+    const coordinate = `${letter}${column + 1}`;
     const cell = document.createElement("button");
     const icon = document.createElement("span");
-    icon.className = "terrain-icon";
+    icon.className = "mission-marker";
     icon.setAttribute("aria-hidden", "true");
     cell.className = "mission-cell";
     cell.type = "button";
     cell.dataset.coordinate = coordinate;
-    cell.append(coordinate, icon);
-    cell.addEventListener("click", () => {
-      if (cell.getAttribute("aria-disabled") !== "true") socket.emit("mission:guess", coordinate);
+    cell.append(icon, coordinate);
+    cell.addEventListener("click", (event) => {
+      if (cell.getAttribute("aria-disabled") === "true" || submitting) return;
+      selectedCoordinate = coordinate;
+      renderMap();
+      if (event.detail === 0) $("#mission-confirm").focus({ preventScroll: true });
     });
-    cells.set(coordinate, { cell, icon, row, column, surface });
+    cells.set(coordinate, { cell, icon });
     board.append(cell);
   }
 }
+new ResizeObserver(drawPath).observe(chart);
 
 function stopPlayback() {
   player.stop();
@@ -137,6 +147,9 @@ function showEntry(message) {
   if (missionId) sessionStorage.removeItem(`morse-seat-${missionId}`);
   setRoom(null);
   mission = null;
+  selectedCoordinate = null;
+  submitting = false;
+  newMarker = null;
   entry.hidden = false;
   $("#mission-session").hidden = true;
   clearSignal();
@@ -148,24 +161,74 @@ function showEntry(message) {
 function renderMap() {
   const found = mission?.found ?? [];
   const canGuess = mission?.role === "navigation" && mission.phase === "active" && mission.radioReady;
-  for (const [coordinate, { cell, icon, row, column, surface }] of cells) {
+  for (const [coordinate, { cell, icon }] of cells) {
     const marker = found.indexOf(coordinate);
     const passage = mission?.passage === coordinate;
-    const visible = mission?.phase === "finished" || found.some((beacon) => {
-      const vertical = Math.abs("ABCDEF".indexOf(beacon[0]) - row);
-      const horizontal = Math.abs(Number(beacon[1]) - 1 - column);
-      return vertical + horizontal <= 1;
-    });
-    const [type, symbol, label] = land[surface];
-    cell.dataset.terrain = visible ? type : "";
+    const chest = marker === 4;
+    const wrong = mission?.wrong.includes(coordinate) ?? false;
+    const disabled = !canGuess || marker !== -1 || passage || wrong;
     cell.toggleAttribute("data-passage", passage);
     cell.toggleAttribute("data-found", marker !== -1);
-    cell.toggleAttribute("data-wrong", mission?.wrong.includes(coordinate) ?? false);
-    cell.setAttribute("aria-disabled", String(!canGuess || marker !== -1 || passage || cell.hasAttribute("data-wrong")));
+    cell.toggleAttribute("data-chest", chest);
+    cell.toggleAttribute("data-new", coordinate === newMarker);
+    cell.toggleAttribute("data-wrong", wrong);
+    cell.setAttribute("aria-pressed", String(coordinate === selectedCoordinate));
+    cell.setAttribute("aria-disabled", String(disabled));
+    cell.tabIndex = disabled ? -1 : 0;
     cell.setAttribute("aria-label", marker !== -1 ? `${coordinate}, balise ${marker + 1} · ${mission.trail[marker].name}`
-      : `${coordinate}${passage ? ", point de passage" : visible ? `, ${label}` : ""}`);
-    icon.textContent = marker !== -1 ? String(marker + 1) : passage ? "◆" : visible ? symbol : "";
+      : `${coordinate}${passage ? ", point de passage" : wrong ? ", piste écartée" : ""}`);
+    icon.textContent = chest ? "✦" : marker !== -1 ? String(marker + 1) : passage ? "◆" : wrong ? "×" : "";
   }
+  chart.toggleAttribute("data-ready", Boolean(canGuess));
+  $("#mission-choose").hidden = !canGuess;
+  const confirm = $("#mission-confirm");
+  confirm.disabled = !canGuess || !selectedCoordinate || submitting;
+  confirm.textContent = selectedCoordinate ? `Valider ${selectedCoordinate}` : "Valider le repère";
+  $("#mission-map-feedback").textContent = selectedCoordinate ? `Repère choisi · ${selectedCoordinate}`
+    : mission?.wrong.length ? "Cette piste est écartée. Choisissez un autre repère."
+      : "Choisissez un repère puis validez-le.";
+  drawPath();
+}
+
+function drawPath() {
+  const context = pathCanvas.getContext("2d");
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  if (!context || !width || !height) return;
+  const density = Math.min(window.devicePixelRatio || 1, 2);
+  pathCanvas.width = Math.round(width * density);
+  pathCanvas.height = Math.round(height * density);
+  context.scale(density, density);
+  const found = [...(mission?.found ?? [])];
+  if (mission?.passage && found.length >= 3) found.splice(3, 0, mission.passage);
+  if (found.length < 2) return;
+  const origin = pathCanvas.getBoundingClientRect();
+  context.beginPath();
+  for (const [index, coordinate] of found.entries()) {
+    const marker = cells.get(coordinate).icon.getBoundingClientRect();
+    const x = marker.left + marker.width / 2 - origin.left;
+    const y = marker.top + marker.height / 2 - origin.top;
+    if (index) context.lineTo(x, y);
+    else context.moveTo(x, y);
+  }
+  context.lineWidth = 2;
+  context.strokeStyle = "#d1eac2";
+  context.lineCap = "round";
+  context.setLineDash([4, 6]);
+  context.stroke();
+}
+
+function renderDiscovery() {
+  const discovery = $("#mission-discovery");
+  const note = mission?.trail.at(-1);
+  const passage = mission?.stage?.leg && mission.passage;
+  discovery.hidden = !note && !passage;
+  discovery.toggleAttribute("data-chest", mission?.phase === "finished");
+  if (!note && !passage) return;
+  discovery.querySelector("strong").textContent = mission.phase === "finished" ? "Coffre ouvert"
+    : passage ? `Passage confirmé · ${passage}` : `${note.name} · balise ${mission.found.length}`;
+  discovery.querySelector("span").textContent = mission.phase === "finished" ? "L’île est entièrement explorée."
+    : passage ? "La radio peut transmettre le cap suivant." : `Scellé ${note.seal.word} ajouté au carnet.`;
 }
 
 function renderTrail() {
@@ -212,6 +275,7 @@ function render() {
   document.body.toggleAttribute("data-mission-active", active);
   renderMap();
   renderTrail();
+  renderDiscovery();
   clearInterval(clockTimer);
   const at = performance.now();
   const tick = () => {
@@ -220,6 +284,12 @@ function render() {
   tick();
   if (active) clockTimer = setInterval(tick, 250);
   $("#mission-progress").textContent = `${mission?.found.length ?? 0} / ${mission?.total ?? 5} balises`;
+  for (const [index, step] of stages.entries()) {
+    const done = index < (mission?.found.length ?? 0);
+    step.toggleAttribute("data-done", done);
+    if (mission?.phase === "active" && index === mission.found.length) step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
+  }
   $("#mission-penalty").textContent = mission?.penalty ? `+${mission.penalty} s de pénalité` : "";
   $("#mission-compass").hidden = !active;
   if (!mission) return;
@@ -228,8 +298,8 @@ function render() {
   $("#mission-status").textContent = {
     waiting: "Partagez le lien pour attendre votre partenaire.",
     paused: "Mission en pause. Le chrono reprend au retour de votre partenaire.",
-    active: radio ? (mission.radioReady ? "Message validé. Votre partenaire peut choisir une case." : "Transmettez le message à 12 WPM.")
-      : (mission.radioReady ? "Interprétez le message, puis choisissez la case sur la carte." : "Écoutez votre partenaire. La carte s’active quand son message est complet."),
+    active: radio ? (mission.radioReady ? "Message validé. Votre partenaire peut choisir un repère." : `Transmettez le message à ${mission.wpm} WPM.`)
+      : (mission.radioReady ? "Interprétez le message, puis validez un repère sur la carte." : "Écoutez votre partenaire. Les repères s’activent à la fin du message."),
     finished: `Vous avez trouvé les cinq balises ensemble · ${mission.errors} ${mission.errors === 1 ? "erreur" : "erreurs"}.`
   }[mission.phase];
   $("#mission-share").hidden = mission.phase !== "waiting";
@@ -240,6 +310,8 @@ function render() {
   $("#mission-result").hidden = mission.phase !== "finished";
   $("#mission-restart").disabled = mission.players.some(({ online }) => !online);
   $("#mission-hint").disabled = Boolean(mission.hint);
+  $("#mission-hint").textContent = mission.assisted ? "Indice gratuit" : "Indice (+15 s)";
+  $("#mission-notebook-link").hidden = mission.found.length < 2;
   $("#mission-hint-text").textContent = mission.hint;
   if (active) {
     const { title, rule, leg, legs } = mission.stage;
@@ -250,6 +322,8 @@ function render() {
     $("#mission-message").value = mission.message;
     $("#mission-reference").textContent = [...new Set(mission.message.replaceAll(" ", ""))]
       .map((character) => `${character} ${MORSE[character].replaceAll("-", "━")}`).join("   ·   ");
+    const unit = Math.round(1200 / mission.wpm);
+    $("#mission-pace").textContent = `Point ${unit} ms · trait ${3 * unit} ms · pause entre caractères ${3 * unit} ms`;
   }
 }
 
@@ -264,6 +338,18 @@ $("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
 $("#mission-restart").addEventListener("click", () => socket.emit("mission:restart"));
 $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
+$("#mission-notebook-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  const notebook = $("#mission-notebook");
+  notebook.open = true;
+  notebook.scrollIntoView({ block: "nearest" });
+});
+$("#mission-confirm").addEventListener("click", () => {
+  if (!selectedCoordinate || submitting) return;
+  submitting = true;
+  $("#mission-confirm").disabled = true;
+  socket.emit("mission:guess", selectedCoordinate);
+});
 $("#mission-audio").addEventListener("click", async () => {
   try {
     await getAudio().resume();
@@ -301,6 +387,8 @@ socket.on("disconnect", () => {
   renderEntry();
   clearSignal();
   if (mission && mission.phase !== "finished") {
+    selectedCoordinate = null;
+    submitting = false;
     mission.phase = "paused";
     render();
   }
@@ -309,10 +397,23 @@ socket.on("mission:joined", ({ id, seat }) => showJoined(id, seat));
 socket.on("mission:closed", showEntry);
 socket.on("mission:state", (next) => {
   const changedStage = mission?.found.length !== next.found.length;
-  if (changedStage || mission?.stage?.leg !== next.stage?.leg || mission?.radioReady && !next.radioReady) clearSignal();
+  const changedLeg = mission?.stage?.leg !== next.stage?.leg;
+  if (changedStage || changedLeg || (mission?.radioReady && !next.radioReady)) {
+    selectedCoordinate = null;
+    submitting = false;
+    clearSignal();
+  } else if (next.wrong.includes(selectedCoordinate) || next.phase !== "active") {
+    selectedCoordinate = null;
+    submitting = false;
+  }
   if (changedStage) {
     $("#mission-notebook").open = next.found.length >= 2;
-    $("#mission-reference-guide").open = next.found.length === 0;
+    $("#mission-reference-guide").open = next.assisted || next.found.length === 0;
+  }
+  if ((changedStage && next.found.length) || (changedLeg && next.stage?.leg)) {
+    newMarker = changedStage ? next.found.at(-1) : next.passage;
+    clearTimeout(markerTimer);
+    markerTimer = setTimeout(() => { newMarker = null; renderMap(); }, 1400);
   }
   mission = next;
   render();

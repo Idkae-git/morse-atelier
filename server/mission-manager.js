@@ -30,7 +30,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
   function broadcast(room) {
     const stage = currentStage(room);
     const state = {
-      phase: phase(room), assisted: room.assisted, total: room.route.length,
+      phase: phase(room), assisted: room.assisted, wpm: room.wpm, total: room.route.length,
       players: room.players.map(({ name, socket }) => ({ name, online: Boolean(socket) })),
       found: room.found, wrong: [...room.wrong], radioReady: room.radioReady,
       hint: room.hint, elapsedMs: elapsed(room), penalty: room.penalty, errors: room.errors,
@@ -143,15 +143,17 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
         if (room.assisted || operator(room) === player) socket.emit("mission:decoded", currentLeg(room).message);
       }
     }
-    function newPlayer(name) {
+    function newPlayer(name, wpm) {
       const { callsign } = validateJoin({ callsign: name });
-      return { station: { ...station, callsign, wpm: 12 }, name: callsign, seat: randomUUID(), socket: null };
+      return { station: { ...station, callsign, wpm }, name: callsign, seat: randomUUID(), socket: null };
     }
     socket.on("mission:create", guarded((payload) => {
       if (joined.has(socket.id)) return;
       if (rooms.size >= 256) fail("Toutes les cartes sont occupées. Réessayez dans quelques instants.");
-      const player = newPlayer(payload?.name);
-      const room = { id: randomUUID(), players: [player], assisted: payload?.assisted !== false };
+      const assisted = payload?.assisted !== false;
+      const wpm = assisted ? 10 : 12;
+      const player = newPlayer(payload?.name, wpm);
+      const room = { id: randomUUID(), players: [player], assisted, wpm };
       newRun(room);
       rooms.set(room.id, room);
       connect(room, player);
@@ -169,7 +171,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
         return;
       }
       if (room.players.length >= 2) fail("Les deux places de cette mission sont déjà attribuées.");
-      const player = newPlayer(payload.name);
+      const player = newPlayer(payload.name, room.wpm);
       room.players.push(player);
       connect(room, player);
     }));
@@ -191,7 +193,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     socket.on("mission:hint", guarded(() => {
       const { room, player } = joined.get(socket.id) ?? {};
       if (!room || phase(room) !== "active" || operator(room) === player || room.hint) return;
-      room.penalty += 15;
+      room.penalty += room.assisted ? 0 : 15;
       room.hint = `La case à valider se trouve sur la ligne ${currentLeg(room).target[0]}.`;
       broadcast(room);
     }));
@@ -215,9 +217,11 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
         }
         resetLeg(room);
       } else {
+        const firstTry = room.wrong.size === 0;
         room.wrong.add(coordinate);
         room.errors += 1;
-        room.penalty += 10;
+        if (!room.assisted) room.penalty += 10;
+        else if (!firstTry) room.penalty += 5;
       }
       broadcast(room);
     }));
@@ -245,9 +249,12 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
             partner.socket?.emit("mission:pulse", data);
           }
           if (name !== "signal:decoded" || !data.character) return;
-          player.socket?.emit("mission:decoded", data.decoded);
-          if (room.assisted) partner.socket?.emit("mission:decoded", data.decoded);
-          if (data.decoded.replaceAll(" ", "") === currentLeg(room).message.replaceAll(" ", "")) {
+          const expected = currentLeg(room).message;
+          const complete = data.decoded.replaceAll(" ", "") === expected.replaceAll(" ", "");
+          const decoded = complete ? expected : data.decoded;
+          player.socket?.emit("mission:decoded", decoded);
+          if (room.assisted) partner.socket?.emit("mission:decoded", decoded);
+          if (complete) {
             room.radioReady = true;
             endSignal(room, "mission_coordinate");
             broadcast(room);

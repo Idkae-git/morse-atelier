@@ -22,16 +22,16 @@ test("every expedition can be solved using only the transmissions and unlocked n
     const { notes, stages } = buildMissionRoute(route);
     const [direct, compass, landmark, itinerary, chest] = stages;
     assert.equal(direct.legs[0].message, route[0]);
-    assert.equal(follow(route[0], compass.legs[0].message.split(" ").slice(1)), route[1]);
-    const [, call, ...bearings] = landmark.legs[0].message.split(" ");
+    assert.equal(follow(route[0], compass.legs[0].message.split(" ")), route[1]);
+    const [call, ...bearings] = landmark.legs[0].message.split(" ");
     const anchor = notes.slice(0, 2).find((note) => note.call === call);
     assert(anchor);
     assert.equal(follow(anchor.coordinate, bearings), route[2]);
     const [via, then] = itinerary.legs;
-    assert.equal(follow(route[2], via.message.split(" ").slice(1)), via.target);
+    assert.equal(follow(route[2], via.message.split(" ")), via.target);
     assert(!route.includes(via.target));
-    assert.equal(follow(via.target, then.message.split(" ").slice(1)), route[3]);
-    const [, rowWord, colWord] = chest.legs[0].message.split(" ");
+    assert.equal(follow(via.target, then.message.split(" ")), route[3]);
+    const [rowWord, colWord] = chest.legs[0].message.split(" ");
     const seals = notes.slice(0, 4).map(({ seal }) => seal);
     assert.equal(new Set(seals.map(({ word }) => word)).size, 4);
     const row = seals.find(({ word }) => word === rowWord);
@@ -41,8 +41,9 @@ test("every expedition can be solved using only the transmissions and unlocked n
     assert.equal(row.value + column.value, route[4]);
     for (const stage of stages) {
       for (const { message } of stage.legs) {
-        const pulses = [...message.replaceAll(" ", "")].reduce((count, char) => count + MORSE[char].length, 0);
-        assert(pulses <= 120);
+        const characters = [...message.replaceAll(" ", "")];
+        assert(characters.length <= 6);
+        assert(characters.every((char) => Object.hasOwn(MORSE, char)));
       }
     }
   }
