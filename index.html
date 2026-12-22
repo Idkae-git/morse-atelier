@@ -262,6 +262,7 @@
               <option value="koch">Koch progressif</option>
               <option value="cwops">CWops</option>
               <option value="alphabet">Alphabet complet (A–Z)</option>
+              <option value="alphanumeric">Lettres et chiffres (A–Z, 0–9)</option>
               <option value="custom">Ma liste de caractères</option>
             </select>
             <span class="option-value" id="repertoire-description">Ordre Koch : entraînez-vous sur les N premières lettres.</span>
@@ -315,15 +316,15 @@
           <label class="length-control hidden" id="length-control">
             <span class="setting-label">Longueur</span>
             <select id="word-length" aria-label="Longueur du mot">
-              <option value="2">2 lettres</option>
-              <option value="3">3 lettres</option>
-              <option value="4" selected>4 lettres</option>
-              <option value="5">5 lettres</option>
-              <option value="6">6 lettres</option>
-              <option value="7">7 lettres</option>
-              <option value="8">8 lettres</option>
-              <option value="9">9 lettres</option>
-              <option value="10">10 lettres</option>
+              <option value="2">2 caractères</option>
+              <option value="3">3 caractères</option>
+              <option value="4" selected>4 caractères</option>
+              <option value="5">5 caractères</option>
+              <option value="6">6 caractères</option>
+              <option value="7">7 caractères</option>
+              <option value="8">8 caractères</option>
+              <option value="9">9 caractères</option>
+              <option value="10">10 caractères</option>
             </select>
           </label>
         </div>
@@ -365,15 +366,15 @@
           <label class="length-control hidden" id="send-length-control">
             <span class="setting-label">Longueur</span>
             <select id="send-word-length" aria-label="Longueur du mot à envoyer">
-              <option value="2">2 lettres</option>
-              <option value="3">3 lettres</option>
-              <option value="4" selected>4 lettres</option>
-              <option value="5">5 lettres</option>
-              <option value="6">6 lettres</option>
-              <option value="7">7 lettres</option>
-              <option value="8">8 lettres</option>
-              <option value="9">9 lettres</option>
-              <option value="10">10 lettres</option>
+              <option value="2">2 caractères</option>
+              <option value="3">3 caractères</option>
+              <option value="4" selected>4 caractères</option>
+              <option value="5">5 caractères</option>
+              <option value="6">6 caractères</option>
+              <option value="7">7 caractères</option>
+              <option value="8">8 caractères</option>
+              <option value="9">9 caractères</option>
+              <option value="10">10 caractères</option>
             </select>
           </label>
         </div>
@@ -1522,11 +1523,15 @@
       const CWOPS_ORDER = "T E A N O I S 1 4 R H D L 2 5 U C M W 3 6 ? F Y P G 7 9 / B V K J 8 0 = X Q Z -".split(" ");
       const KOCH_ORDER = "K M U R E S N A P T L W I . J Z = F O Y , V G 5 / Q 9 2 H 3 8 B ? 4 7 C 1 D 6 0 X".split(" ");
       const KOCH_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?/=-".split("");
+      const CALLSIGN_PREFIXES = "F1 F4 F5 F6 F8 TK4 ON4 HB9 DL1 DF2 PA3 PE1 EA3 CT1 I2 G4 M0 2E0 EI7 VE3 VA2 K1 N7 W6 JA1 JH2 ZL2 VK3".split(" ");
+      const CALLSIGN_SUFFIXES = "AR BE CL DM ET FM GX HP IQ JR KU LV AMS BVO CWJ DEQ FRI GUX HNP IZS KLM QYC RTA WND".split(" ");
       const $ = (selector) => document.querySelector(selector);
       const wordsByLength = {};
       for (const word of $("#atelier-word-list").textContent.trim().split(/\s+/)) {
         (wordsByLength[word.length] ??= []).push(word);
       }
+      const practiceCallsigns = new Set(CALLSIGN_PREFIXES.flatMap((prefix) => CALLSIGN_SUFFIXES.map((suffix) => prefix + suffix)));
+      for (const callsign of practiceCallsigns) wordsByLength[callsign.length].push(callsign);
       const wordPools = new Map();
       const formatWordCount = new Intl.NumberFormat("fr-FR");
       const STORAGE_KEY = "morse-training-v1";
@@ -1611,15 +1616,21 @@
         if (!wordPools.has(length)) {
           const letters = new Set(activeLetters);
           const words = (wordsByLength[length] ?? []).filter((word) => [...word].every((letter) => letters.has(letter)));
-          wordPools.set(length, { words, drawn: { listen: new Set(), send: new Set() } });
+          const callsigns = words.filter((word) => practiceCallsigns.has(word)).length;
+          wordPools.set(length, { words, callsigns, drawn: { listen: new Set(), send: new Set() } });
         }
         return wordPools.get(length);
       }
 
       function wordHint(length) {
-        const { words } = wordPool(length);
-        if (!words.length) return `Aucun mot de ${length} lettres ne correspond au répertoire. Ajoutez des lettres ou changez la longueur.`;
-        return `${formatWordCount.format(words.length)} ${words.length === 1 ? "mot compatible" : "mots compatibles"} de ${length} lettres dans votre répertoire.`;
+        const { words, callsigns } = wordPool(length);
+        if (!words.length) return `Aucune cible de ${length} caractères dans ce répertoire. Ajoutez des caractères ou changez la longueur.`;
+        if (callsigns) {
+          const suffix = callsigns === 1 ? "indicatif d’exercice" : "indicatifs d’exercice";
+          return `${formatWordCount.format(words.length)} ${words.length === 1 ? "cible compatible" : "cibles compatibles"} · dont ${formatWordCount.format(callsigns)} ${suffix}.`;
+        }
+        const count = `${formatWordCount.format(words.length)} ${words.length === 1 ? "mot compatible" : "mots compatibles"} de ${length} lettres.`;
+        return length >= 4 && length <= 6 ? `${count} Choisissez « Lettres et chiffres » pour ajouter les indicatifs.` : count;
       }
 
       function randomWord(length, mode, previous) {
@@ -1666,6 +1677,9 @@
         } else if (repertoireMode === "alphabet") {
           activeLetters = KOCH_ALPHABET.slice(0, 26);
           $("#repertoire-description").textContent = "Les 26 lettres sont actives. Tous les mots sont disponibles.";
+        } else if (repertoireMode === "alphanumeric") {
+          activeLetters = KOCH_ALPHABET.slice(0, 36);
+          $("#repertoire-description").textContent = "Les mots et les indicatifs d’exercice sont disponibles.";
         } else {
           activeLetters = KOCH_ALPHABET.filter((character) => customLetters.includes(character));
           $("#repertoire-description").textContent = activeLetters.length
@@ -1732,7 +1746,7 @@
             if (Number.isFinite(saved.timingTolerancePercent)) {
               timingTolerancePercent = Math.min(50, Math.max(5, Math.round(saved.timingTolerancePercent / 5) * 5));
             }
-            if (["koch", "cwops", "alphabet", "custom"].includes(saved.repertoireMode)) repertoireMode = saved.repertoireMode;
+            if (["koch", "cwops", "alphabet", "alphanumeric", "custom"].includes(saved.repertoireMode)) repertoireMode = saved.repertoireMode;
             if (Number.isFinite(saved.characterCount)) characterCount = Math.min(CWOPS_ORDER.length, Math.max(1, Math.floor(saved.characterCount)));
             if (Array.isArray(saved.customLetters)) {
               const valid = saved.customLetters.filter((letter) => KOCH_ALPHABET.includes(letter));
@@ -2297,7 +2311,7 @@
         if (listenResolved || !listenAnswer) return;
         const answer = $("#listen-answer").value.trim().toUpperCase();
         if (answer.length !== listenAnswer.length) {
-          setFeedback("#listen-feedback", `Saisissez ${listenAnswer.length === 1 ? "la lettre" : `les ${listenAnswer.length} lettres`} avant de valider.`, "bad");
+          setFeedback("#listen-feedback", `Saisissez ${listenAnswer.length === 1 ? "le caractère" : `les ${listenAnswer.length} caractères`} avant de valider.`, "bad");
           return;
         }
         listenTotal += 1;
@@ -2364,7 +2378,7 @@
             item.setAttribute("aria-pressed", String(active));
           });
           $("#length-control").classList.toggle("hidden", kind !== "word");
-          $("#new-listen-label").textContent = kind === "word" ? "Nouveau mot" : "Nouvelle lettre";
+          $("#new-listen-label").textContent = kind === "word" ? "Autre cible" : "Nouvelle lettre";
           newListenRound();
         });
       });
@@ -2602,9 +2616,6 @@
             item.setAttribute("aria-pressed", String(active));
           });
           $("#send-length-control").classList.toggle("hidden", sendKind !== "word");
-          $("#send-hint").textContent = sendKind === "word"
-            ? "Les lettres d'un même mot sont séparées par un silence Morse de 3 unités."
-            : "Une nouvelle cible est tirée dans votre répertoire.";
           newSendRound();
         });
       });

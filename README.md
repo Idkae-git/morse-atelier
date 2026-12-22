@@ -24,6 +24,8 @@ L'atelier `index.html` reste utilisable directement, sans serveur et sans résea
 
 Le catalogue intégré à l’Atelier contient 12 678 mots français de 2 à 10 lettres. Il conserve les mots d’origine et ajoute les lemmes de [Lexique 3.83](https://openlexicon.fr/datasets-info/Lexique383/README-Lexique.html) de Boris New et Christophe Pallier dont la fréquence atteint 1 occurrence par million dans les livres ou les sous-titres. Les entrées ont été normalisées de A à Z et dédoublonnées. Seul ce catalogue adapté est sous licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr).
 
+Les exercices **Un mot** mélangent aussi 672 indicatifs radioamateurs d’entraînement au vocabulaire de 4 à 6 caractères. Les indicatifs sont générés à partir de préfixes et de suffixes d’exercice. L’option **Lettres et chiffres (A–Z, 0–9)** rend toutes les cibles disponibles. Les répertoires progressifs et personnalisés filtrent les indicatifs comme les mots.
+
 Le fond réseau est partagé par les quatre pages. Le tag `version-1` conserve le site tel qu’il était avant l’ajout de ce fond et des transitions de navigation.
 
 ## Architecture
