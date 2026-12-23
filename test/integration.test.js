@@ -177,6 +177,93 @@ test("the mission validates progressive messages and checkpoints, swaps roles an
   }
 });
 
+for (const route of ["cove", "rail"]) {
+  test(`the Last Signal stays in sync at both posts along the ${route} route`, async (t) => {
+    const assisted = route === "cove";
+    const choose = (cases) => cases[0];
+    const { connect } = await setup(t, { pickExpeditionCase: choose, maxEventsPerSecond: 1000 });
+    const radio = await connect("VIGIE");
+    let navigator = await connect("CAP");
+    const room = once(radio.client, "mission:joined");
+    radio.client.emit("mission:create", { scenario: "last-signal", assisted, name: "VIGIE" });
+    const { id } = await room;
+    const joined = once(navigator.client, "mission:joined");
+    const tuning = waitFor(radio.client, "mission:state", (state) => state.phase === "active");
+    navigator.client.emit("mission:join", { id, name: "CAP" });
+    const { seat } = await joined;
+    const first = await tuning;
+    const { run } = first.adventure;
+    const act = (station, step, action, value, runId = run) => station.client.emit("mission:act", { run: runId, step, action, value });
+    const atStep = (station, step) => waitFor(station.client, "mission:state", (state) => state.adventure?.step === step);
+    const passSignal = async (operator, listener, message) => {
+      const ready = waitFor(listener.client, "mission:state", (state) => state.radioReady);
+      transmitMission(operator, message, assisted ? 120 : 100);
+      return ready;
+    };
+
+    assert.equal(first.adventure.meter.position, 1);
+    assert.equal(first.adventure.beacon, null);
+    act(navigator, "tune", "tune", 4);
+    const reading = waitFor(radio.client, "mission:state", (state) => state.adventure?.meter?.position === 3);
+    act(radio, "tune", "tune", 3);
+    await reading;
+    const called = atStep(navigator, "call");
+    const source = atStep(radio, "call");
+    act(radio, "tune", "tune", 4);
+    assert.equal((await source).adventure.message, assisted ? "GDE" : null);
+    assert.equal((await called).adventure.beacon, null);
+    act(navigator, "call", "solve", "watch");
+    const callReady = await passSignal(radio, navigator, "GDE");
+    assert.equal(callReady.adventure.step, "call");
+    const wrong = waitFor(navigator.client, "mission:state", (state) => state.errors === 1);
+    act(navigator, "call", "solve", "jetty");
+    assert.match((await wrong).adventure.feedback, /plaque/);
+    const decision = atStep(radio, "route");
+    act(navigator, "call", "solve", "watch");
+    await decision;
+    const explored = atStep(navigator, "branch");
+    act(navigator, "route", "route", route);
+    assert.equal((await explored).adventure.route, route);
+    await passSignal(radio, navigator, route === "cove" ? "LS" : "B2");
+    const tunnel = atStep(radio, "tunnel");
+    act(navigator, "branch", "solve", route === "cove" ? "LS" : "B2");
+    await tunnel;
+    await passSignal(radio, navigator, "RTO");
+
+    const paused = waitFor(radio.client, "mission:state", (state) => state.phase === "paused");
+    navigator.client.disconnect();
+    await paused;
+    navigator = await connect("CAP");
+    const resumed = waitFor(navigator.client, "mission:state", (state) => state.phase === "active");
+    navigator.client.emit("mission:join", { id, seat });
+    assert.equal((await resumed).radioReady, true);
+
+    const lantern = atStep(navigator, "lantern");
+    act(navigator, "tunnel", "solve", "RTO");
+    const exchanged = await lantern;
+    assert.equal(exchanged.role, "radio");
+    assert.deepEqual(exchanged.adventure.visited, ["watch", route, "tunnel", "lighthouse"]);
+    await passSignal(navigator, radio, "R");
+    const relay = atStep(radio, "ignite");
+    act(radio, "lantern", "solve", "R");
+    await relay;
+    const armed = waitFor(navigator.client, "mission:state", (state) => state.adventure.armed.partner);
+    act(radio, "ignite", "arm");
+    assert.equal((await armed).phase, "active");
+    const finished = atStep(radio, "rescued");
+    act(radio, "ignite", "arm");
+    act(navigator, "ignite", "arm");
+    assert.equal((await finished).phase, "finished");
+    const restart = atStep(radio, "tune");
+    radio.client.emit("mission:restart");
+    assert.equal((await restart).adventure.run, run + 1);
+    act(radio, "tune", "tune", 7);
+    const nextMeter = waitFor(radio.client, "mission:state", (state) => state.adventure?.meter?.position === 3);
+    act(radio, "tune", "tune", 3, run + 1);
+    assert.equal((await nextMeter).adventure.records.length, 0);
+  });
+}
+
 test("guided missions use slower Morse and give a free hint and first mistake", async (t) => {
   const { connect } = await setup(t, { pickMissionRoute: () => ["A2", "B4", "D4", "E2", "F5"] });
   const alice = await connect("ALICE");

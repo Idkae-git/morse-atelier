@@ -2,13 +2,14 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10151d">
-  <title>Le jeu de piste Morse</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b171b">
+  <title>Le dernier signal · Mission Morse</title>
+  <link rel="icon" href="mission-island.webp" type="image/webp">
+  <link rel="preload" href="mission-scenes.webp" as="image">
   <link rel="stylesheet" href="communication.css">
   <link rel="stylesheet" href="site-atmosphere.css">
   <link rel="stylesheet" href="mission.css">
-  <script src="site-network.js" defer></script>
 </head>
 <body class="network-page mission-page">
   <header class="site-header">
@@ -23,124 +24,142 @@
       </nav>
     </div>
   </header>
+
   <main class="mission-shell">
     <header class="mission-hud">
-      <div class="mission-heading">
-        <h1>Le jeu de piste Morse</h1>
-        <p id="mission-progress">0 / 5 balises</p>
+      <div>
+        <p class="mission-kicker">Mission Morse <span>·</span> Coopération à 2</p>
+        <h1>Le dernier signal</h1>
       </div>
-      <div class="mission-time">
-        <output id="mission-clock" aria-label="Temps total">00:00</output>
-        <span id="mission-penalty"></span>
+      <div class="mission-tools">
+        <button id="mission-sound" class="mission-pill" type="button" aria-pressed="false">Activer le son</button>
+        <button id="mission-journal-open" class="mission-pill" type="button" aria-haspopup="dialog" aria-controls="mission-journal" hidden>Carnet</button>
       </div>
-      <ol class="mission-steps" id="mission-steps" aria-label="Étapes de la piste">
-        <li>Départ</li><li>Cap</li><li>Repère</li><li>Passage</li><li>Coffre</li>
-      </ol>
     </header>
-    <p id="mission-error" class="alert" role="alert" hidden></p>
 
+    <ol id="mission-chapters" class="mission-chapters" aria-label="Chapitres de la mission">
+      <li>Le signal</li><li>Les deux chemins</li><li>Le tunnel</li><li>Le phare</li>
+    </ol>
+
+    <p id="mission-error" class="alert" role="alert" hidden></p>
     <div class="mission-layout">
-      <section class="mission-map-panel" aria-label="Carte de l’île">
-        <div class="mission-map-tools">
-          <p class="mission-compass" id="mission-compass" aria-label="Nord vers le haut, est à droite, sud vers le bas, ouest à gauche">N ↑ · E → · S ↓ · O ←</p>
-          <div class="mission-map-actions">
-            <button type="button" class="mission-pill" id="mission-coordinates" aria-pressed="true" aria-controls="mission-map">Coordonnées</button>
-            <button type="button" class="mission-pill" id="mission-notebook-link" aria-haspopup="dialog" aria-controls="mission-notebook" hidden>Carnet</button>
-          </div>
+      <section class="mission-stage" aria-label="Île et scènes">
+        <div class="mission-view-bar" role="group" aria-label="Vue de l’expédition">
+          <button id="mission-view-scene" type="button" aria-pressed="true" aria-controls="mission-scene">Scène</button>
+          <button id="mission-view-map" type="button" aria-pressed="false" aria-controls="mission-map">Carte de l’île</button>
         </div>
-        <div class="mission-chart">
-          <canvas id="mission-path" aria-hidden="true"></canvas>
-          <div class="mission-map" id="mission-map" role="group" aria-label="Repères de la carte"></div>
-        </div>
-        <div class="mission-discovery-slot">
-          <div class="mission-discovery" id="mission-discovery" role="status" hidden>
-            <strong></strong><span></span>
+        <figure id="mission-scene" class="mission-scene" data-art="coast">
+          <div class="mission-art" aria-hidden="true"></div>
+          <div class="mission-beam" aria-hidden="true"></div>
+          <figcaption class="mission-scene-caption" aria-live="polite">
+            <p id="mission-scene-location" class="mission-kicker">23 h 47 · Au large</p>
+            <h2 id="mission-scene-title">Le phare vient de s’éteindre.</h2>
+            <p id="mission-scene-text">Dans le brouillard, un bateau attend. Sur la fréquence de secours, trois lettres se répètent.</p>
+          </figcaption>
+        </figure>
+        <div id="mission-map" class="mission-map" hidden>
+          <div class="mission-chart">
+            <img src="mission-island.webp" alt="Carte illustrée de l’île" width="1000" height="1000">
+            <canvas id="mission-path" aria-hidden="true"></canvas>
+            <div id="mission-markers" aria-label="Lieux de l’île"></div>
           </div>
+          <p id="mission-map-note">La côte de l’île, de la jetée jusqu’au phare.</p>
         </div>
       </section>
 
-      <section class="mission-controls" aria-label="Commandes de la mission">
-        <form id="mission-entry">
-          <p>Explorez l’île à deux, de la première balise jusqu’au coffre. Vous échangez la radio et la navigation après chaque découverte.</p>
+      <section class="mission-desk" aria-label="Commandes de l’expédition">
+        <form id="mission-entry" class="mission-station">
+          <p class="mission-kicker">Poste de veille</p>
+          <h2>Répondre à l’appel</h2>
+          <p>L’un tient la radio. L’autre explore l’île. Ensemble, guidez le bateau jusqu’à la côte.</p>
           <label for="mission-name">Votre indicatif</label>
-          <input id="mission-name" maxlength="16" minlength="2" autocomplete="nickname" required>
-          <label class="check" id="mission-assist-choice"><input type="checkbox" id="mission-assisted" checked> Mode guidé · transcription, indices gratuits et 10 WPM</label>
-          <button type="submit" class="mission-action" id="mission-enter" disabled>Créer une mission</button>
-          <button type="button" class="quiet" id="mission-new" hidden>Créer une autre mission</button>
+          <input id="mission-name" maxlength="16" minlength="2" autocomplete="nickname" placeholder="Ex. VIGIE" required>
+          <label class="mission-check" id="mission-assist-choice"><input type="checkbox" id="mission-assisted" checked><span><strong>Mode guidé</strong><small>Signaux transcrits et Morse à 10 WPM</small></span></label>
+          <button type="submit" class="mission-action" id="mission-enter" disabled>Ouvrir une expédition</button>
+          <button type="button" class="mission-pill" id="mission-new" hidden>Ouvrir ma propre expédition</button>
         </form>
 
         <div id="mission-session" hidden>
           <div class="mission-session-head">
-            <h2 id="mission-role">Votre rôle</h2>
-            <button class="mission-pill" id="mission-leave" type="button">Quitter</button>
-            <p id="mission-team"></p>
-          </div>
-          <div class="mission-instructions" id="mission-instructions" hidden>
-            <h3 id="mission-stage"></h3>
-            <p id="mission-rule"></p>
-          </div>
-          <p id="mission-status" role="status"></p>
-          <div id="mission-share" class="station-actions">
-            <button type="button" class="mission-action" id="mission-invite">Copier le lien d’invitation</button>
-            <input id="mission-link" readonly aria-label="Lien de la mission" hidden>
-            <span id="mission-share-status" role="status"></span>
-          </div>
-          <div class="station-actions" id="mission-result" hidden>
-            <button type="button" class="mission-action" id="mission-restart">Explorer un autre parcours</button>
-          </div>
-        </div>
-        <div class="mission-dock" id="mission-dock" hidden>
-          <div class="mission-dock-head">
             <div>
-              <span class="overline" id="mission-dock-role"></span>
-              <div id="mission-clue" hidden><output id="mission-message" aria-label="Message à transmettre"></output></div>
-              <output id="mission-decoded" aria-label="Texte décodé" hidden></output>
+              <p class="mission-kicker" id="mission-role">Poste de veille</p>
+              <p id="mission-team"></p>
             </div>
-            <button type="button" class="mission-pill" id="mission-guide-open" aria-haspopup="dialog" aria-controls="mission-guide">Consigne</button>
+            <output id="mission-clock" aria-label="Durée de l’expédition">00:00</output>
+            <button type="button" class="mission-pill" id="mission-leave">Quitter</button>
           </div>
-          <p id="mission-send-progress" hidden></p>
-          <div class="station-actions" id="mission-navigation" hidden>
-            <button type="button" class="mission-pill" id="mission-audio">Activer le son</button>
-            <button type="button" class="mission-pill" id="mission-replay" disabled>Réécouter</button>
-            <button type="button" class="mission-pill" id="mission-hint">Indice (+15 s)</button>
+          <div id="mission-lobby" class="mission-station" hidden>
+            <h2>Un deuxième poste doit répondre</h2>
+            <p>Partagez le lien pour ouvrir la fréquence avec votre partenaire.</p>
+            <button type="button" class="mission-action" id="mission-invite">Copier le lien d’invitation</button>
+            <input id="mission-link" readonly aria-label="Lien de l’expédition" hidden>
+            <p id="mission-share-status" role="status"></p>
           </div>
-          <p id="mission-hint-text" role="status"></p>
-          <div class="mission-key-panel" id="mission-key-panel" hidden>
-            <button type="button" class="key" id="key" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez pour émettre · Espace</small></button>
-            <button type="button" class="mission-pill" id="mission-clear">Effacer</button>
+          <p id="mission-paused" class="mission-station" role="status" hidden>Votre partenaire a perdu la liaison. Reprenez l’expédition dès son retour.</p>
+          <div id="mission-game" class="mission-station" hidden>
+            <h2 id="mission-objective-title"></h2>
+            <p id="mission-objective"></p>
+
+            <div id="mission-tuner" class="mission-instrument" hidden>
+              <div class="mission-tuner-face" aria-hidden="true"><div class="mission-tuner-needle"></div></div>
+              <label for="mission-frequency">Fréquence de secours <output id="mission-frequency-label" for="mission-frequency">Canal 1</output></label>
+              <input id="mission-frequency" type="range" min="1" max="9" value="1" step="1">
+              <div class="mission-strength"><meter id="mission-strength" min="0" max="100" value="0" aria-label="Force du signal"></meter><output id="mission-strength-label" aria-live="polite"></output></div>
+            </div>
+
+            <div id="mission-beacon" class="mission-instrument" hidden>
+              <div class="mission-signal-band">
+                <output id="mission-beacon-marks" aria-label="Impulsions de la balise"></output>
+                <button id="mission-beacon-play" type="button" class="mission-pill">Écouter la balise</button>
+              </div>
+            </div>
+            <div id="mission-actions" hidden></div>
+
+            <div id="mission-reception" class="mission-instrument" hidden>
+              <p id="mission-listening" role="status"></p>
+              <output id="mission-decoded" aria-label="Transcription reçue" hidden></output>
+              <button id="mission-replay" class="mission-pill" type="button" disabled>Réécouter</button>
+            </div>
+            <div id="mission-trace" hidden>
+              <div class="timeline" id="mission-timeline" aria-label="Impulsions Morse en direct"></div>
+            </div>
+            <div class="mission-help">
+              <button id="mission-hint" type="button" class="mission-pill">Indice</button>
+              <p id="mission-hint-text" role="status"></p>
+            </div>
           </div>
-          <div class="mission-choose" id="mission-choose" hidden>
-            <p id="mission-map-feedback" role="status">Choisissez un repère.</p>
-            <button type="button" class="mission-action" id="mission-confirm" disabled>Valider le repère</button>
+          <div id="mission-dock" class="mission-dock" hidden>
+            <div class="mission-dock-reading">
+              <output id="mission-message" aria-label="Message à transmettre"></output>
+              <p id="mission-send-progress" role="status"></p>
+            </div>
+            <button type="button" class="key" id="key" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez · Espace</small></button>
+            <button id="mission-clear" type="button" class="mission-pill">Effacer</button>
           </div>
-        </div>
-        <div id="mission-trace" hidden>
-          <div class="timeline" id="mission-timeline" aria-label="Signal de la balise"></div>
+          <div id="mission-result" class="mission-station" hidden>
+            <p class="mission-kicker">Bateau à l’abri</p>
+            <h2>Mission accomplie</h2>
+            <p id="mission-summary"></p>
+            <button type="button" class="mission-action" id="mission-restart">Repartir en expédition</button>
+          </div>
         </div>
       </section>
     </div>
 
-    <dialog class="mission-sheet" id="mission-notebook" aria-labelledby="mission-notebook-title">
+    <dialog id="mission-journal" class="mission-sheet" aria-labelledby="mission-journal-title">
       <div class="mission-sheet-head">
-        <h2 id="mission-notebook-title">Carnet de piste</h2>
+        <h2 id="mission-journal-title">Carnet d’expédition</h2>
         <form method="dialog"><button class="mission-pill" autofocus>Fermer</button></form>
       </div>
-      <ol id="mission-trail"></ol>
-    </dialog>
-    <dialog class="mission-sheet" id="mission-guide" aria-labelledby="mission-guide-title">
-      <div class="mission-sheet-head">
-        <h2 id="mission-guide-title">Consigne de l’étape</h2>
-        <form method="dialog"><button class="mission-pill" autofocus>Fermer</button></form>
-      </div>
-      <h3 id="mission-guide-stage"></h3>
-      <p id="mission-guide-rule"></p>
-      <div id="mission-reference-guide" hidden>
-        <h3>Correspondances Morse</h3>
-        <p id="mission-reference"></p>
-        <p id="mission-pace"></p>
-      </div>
+      <p id="mission-journal-empty">Les traces de votre expédition s’inscriront ici.</p>
+      <ol id="mission-records"></ol>
+      <details>
+        <summary>Alphabet Morse</summary>
+        <dl id="mission-alphabet"></dl>
+      </details>
     </dialog>
   </main>
+
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="mission.js"></script>
 </body>

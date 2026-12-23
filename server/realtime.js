@@ -31,7 +31,7 @@ export function attachRealtime(io, overrides = {}) {
   const activeTransmissions = new Map();
   const races = new RaceManager(io, config, overrides.pickRacePrompt);
   const radioCalls = attachRadioCalls(io, stations);
-  const missions = createMissions(config, overrides.pickMissionRoute);
+  const missions = createMissions(config, overrides.pickMissionRoute, overrides.pickExpeditionCase);
   const mailbox = createMailbox(io, config.mailboxFile);
 
   const publicStation = (station) => ({ id: station.id, callsign: station.callsign, wpm: station.wpm, ...(station.radio ? { radio: true } : {}) });

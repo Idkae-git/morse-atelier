@@ -6,393 +6,518 @@ import { MORSE } from "./morse-alphabet.js";
 const $ = (selector) => document.querySelector(selector);
 const socket = window.io();
 const sendKey = createKeySender(socket, "mission:key");
-const entry = $("#mission-entry");
 const keyButton = $("#key");
-const board = $("#mission-map");
-const chart = board.parentElement;
-const pathCanvas = $("#mission-path");
-const dock = $("#mission-dock");
-const notebook = $("#mission-notebook");
-const guide = $("#mission-guide");
-const coordinateToggle = $("#mission-coordinates");
-const stages = [...$("#mission-steps").children];
-const trace = createMorseTimeline($("#mission-timeline"), "Le signal arrive ici.");
+const entry = $("#mission-entry");
 const name = $("#mission-name");
-name.value = localStorage.getItem("morse-live-callsign") || "";
-const audioSettings = {
-  tone: Number(localStorage.getItem("morse-live-tone")) || 600,
-  volume: Number(localStorage.getItem("morse-live-volume") ?? 35)
+const dock = $("#mission-dock");
+const journal = $("#mission-journal");
+const stageImage = $("#mission-scene");
+const stageArt = $(".mission-art");
+const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+const actionPanel = $("#mission-actions");
+const chart = $(".mission-chart");
+const pathCanvas = $("#mission-path");
+const chapters = [...$("#mission-chapters").children];
+const trace = createMorseTimeline($("#mission-timeline"), "Le signal arrive ici.");
+const routes = $("#mission-markers");
+const settings = { tone: Number(localStorage.getItem("morse-live-tone")) || 600, volume: Number(localStorage.getItem("morse-live-volume") ?? 35) };
+
+const places = {
+  jetty: { label: "Jetée", x: 27, y: 25 },
+  warehouse: { label: "Hangar", x: 63, y: 28 },
+  watch: { label: "Maison de garde", x: 44, y: 41 },
+  cove: { label: "Crique", x: 24, y: 59 },
+  rail: { label: "Voie ferrée", x: 75, y: 49 },
+  tunnel: { label: "Tunnel", x: 55, y: 65 },
+  lighthouse: { label: "Phare", x: 64, y: 84 }
 };
-const mapRows = "ABCDEF";
-const cells = new Map();
+const pinButtons = new Map();
+const scenes = {
+  tune: ["watch", "Poste de veille", "Un appel dans le grésillement", "Une balise répète ses trois lettres quelque part sur l’île."],
+  call: ["watch", "Fréquence de secours", "La balise se détache du bruit", "L’indicatif est aussi gravé sur l’une des portes de l’île."],
+  route: ["coast", "Maison de garde", "Le pont a cédé", "Depuis la maison, deux chemins contournent l’éboulement."],
+  tunnel: ["tunnel", "Sous la falaise", "Une grille bloque le passage", "Trois marques sont gravées autour du volant. Vous distinguez le relais de l’autre côté."],
+  lantern: ["lantern", "Relais du phare", "À vous de changer de poste", "Près de la lentille, les trois leviers répondent encore. Au loin, le bateau attend."],
+  ignite: ["lantern", "Salle des machines", "Le phare attend le top", "La lentille est prête. Une confirmation à chaque poste remettra la lumière en service."],
+  rescued: ["rescue", "Au large · Liaison rétablie", "Le bateau a vu la lumière.", "Un faisceau balaie la baie. Le bateau répond et met le cap sur les eaux abritées."]
+};
+
 let missionId = new URLSearchParams(location.hash.slice(1)).get("mission");
 let mission = null;
-let audio;
-let sidetone;
-let remoteVoice;
-let remoteOrigin;
-let pulses = [];
+let view = "scene";
+let selection = "";
 let clockTimer;
-let playing = false;
-let playback;
-let selectedCoordinate = null;
-let submitting = false;
-let newMarker = null;
-let markerTimer;
-let coordinatesVisible = null;
+let pulses = [];
+let decoded = "";
+let audio;
+let atmosphere;
+let audioEnabled = false;
+let playback = null;
+let remoteOrigin;
+let remoteVoice;
+let sidetone;
 
-const player = createSignalPlayer(getAudio, () => audioSettings);
+const player = createSignalPlayer(getAudio, () => settings);
+name.value = localStorage.getItem("morse-live-callsign") || "";
+
+const readable = (pattern) => pattern.replaceAll(".", "·").replaceAll("-", "━");
+function morseMarks(text) {
+  return [...text].map((letter) => readable(MORSE[letter])).join(" / ");
+}
+
+for (const [letter, pattern] of Object.entries(MORSE)) {
+  const title = document.createElement("dt");
+  const description = document.createElement("dd");
+  title.textContent = letter;
+  description.textContent = readable(pattern);
+  $("#mission-alphabet").append(title, description);
+}
+for (const [id, place] of Object.entries(places)) {
+  const pin = document.createElement("button");
+  pin.className = "mission-pin";
+  pin.type = "button";
+  pin.textContent = place.label;
+  pin.style.setProperty("--pin-x", `${place.x}%`);
+  pin.style.setProperty("--pin-y", `${place.y}%`);
+  pin.addEventListener("click", () => selectOption(id));
+  pinButtons.set(id, pin);
+  routes.append(pin);
+}
 
 function getAudio() {
   audio ??= new AudioContext();
   return audio;
 }
 
-for (const letter of mapRows) {
-  for (let column = 0; column < 6; column += 1) {
-    const coordinate = `${letter}${column + 1}`;
-    const cell = document.createElement("button");
-    const icon = document.createElement("span");
-    icon.className = "mission-marker";
-    icon.setAttribute("aria-hidden", "true");
-    const text = document.createElement("span");
-    text.className = "mission-coordinate";
-    text.textContent = coordinate;
-    cell.className = "mission-cell";
-    cell.type = "button";
-    cell.dataset.coordinate = coordinate;
-    cell.append(icon, text);
-    cell.addEventListener("click", (event) => {
-      if (cell.getAttribute("aria-disabled") === "true" || submitting) return;
-      selectedCoordinate = coordinate;
-      renderMap();
-      if (event.detail === 0) $("#mission-confirm").focus({ preventScroll: true });
-    });
-    cells.set(coordinate, { cell, icon });
-    board.append(cell);
+function atmosphereFor(context) {
+  const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  let sample = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sample = (sample + (Math.random() * 2 - 1) * .19) / 1.15;
+    samples[i] = sample * Math.min(1, i / 220, (samples.length - i - 1) / 220);
+  }
+  const sea = context.createBufferSource();
+  const filter = context.createBiquadFilter();
+  const swell = context.createGain();
+  const lfo = context.createOscillator();
+  const depth = context.createGain();
+  const volume = context.createGain();
+  sea.buffer = buffer;
+  sea.loop = true;
+  filter.type = "lowpass";
+  swell.gain.value = .62;
+  lfo.frequency.value = .17;
+  depth.gain.value = .34;
+  volume.gain.value = 0;
+  lfo.connect(depth).connect(swell.gain);
+  sea.connect(filter).connect(swell).connect(volume).connect(context.destination);
+  sea.start();
+  lfo.start();
+  return { filter, volume };
+}
+
+function updateAtmosphere() {
+  if (!atmosphere || !audio) return;
+  const step = mission?.adventure.step;
+  const outside = !step || ["route", "rescued"].includes(step);
+  const tuning = step === "tune" && mission?.adventure.meter;
+  const volume = tuning ? .055 + .09 * (1 - tuning.strength / 100) : outside ? .22 : .12;
+  atmosphere.filter.frequency.setTargetAtTime(tuning ? 1500 : outside ? 900 : 450, audio.currentTime, .14);
+  atmosphere.volume.gain.setTargetAtTime(audioEnabled && !playback && !document.hidden ? volume : 0, audio.currentTime, .16);
+}
+
+async function enableSound() {
+  try {
+    const context = getAudio();
+    await context.resume();
+    atmosphere ??= atmosphereFor(context);
+    audioEnabled = true;
+    $("#mission-sound").setAttribute("aria-pressed", "true");
+    $("#mission-sound").textContent = "Couper le son";
+    updateAtmosphere();
+    return true;
+  } catch {
+    showError("Le navigateur n’a pas activé l’audio.");
+    return false;
   }
 }
-new ResizeObserver(drawPath).observe(chart);
-new ResizeObserver(() => {
-  document.body.style.setProperty("--mission-dock-height", `${dock.offsetHeight}px`);
-}).observe(dock);
 
 function stopPlayback() {
   player.stop();
-  playing = false;
   playback = null;
-  updateReplay();
+  renderPlayback();
+  updateAtmosphere();
 }
 
-function stopTones() {
+function clearSignal({ keepSidetone = false } = {}) {
   stopPlayback();
-  stopKeyTone(sidetone);
-  sidetone = null;
-  stopKeyTone(remoteVoice);
-  remoteVoice = null;
-  remoteOrigin = null;
+  if (!keepSidetone && sidetone) {
+    stopKeyTone(sidetone);
+    sidetone = null;
+  }
+  if (remoteVoice) stopKeyTone(remoteVoice);
+  remoteVoice = remoteOrigin = null;
+  pulses = [];
+  decoded = "";
+  trace.reset();
+  renderSignal();
+}
+
+function renderPlayback() {
+  $("#mission-beacon-play").textContent = playback === "beacon" ? "Arrêter la balise" : "Écouter la balise";
+  $("#mission-replay").textContent = playback === "radio" ? "Arrêter l’écoute" : "Réécouter";
+  $("#mission-replay").disabled = !pulses.length;
+}
+
+async function playSignal(source, plan) {
+  if (playback === source) { stopPlayback(); return; }
+  const current = mission;
+  if (!audioEnabled && !await enableSound()) return;
+  if (mission !== current && (mission?.adventure.step !== current?.adventure.step || mission?.adventure.run !== current?.adventure.run)) return;
+  playback = source;
+  renderPlayback();
+  updateAtmosphere();
+  if (!await player.play(plan, 1, stopPlayback) && playback === source) stopPlayback();
+}
+
+function beaconPlan(text, wpm) {
+  const unit = 1200 / wpm;
+  const marks = [...text].flatMap((character, index) => [...MORSE[character]].map((mark, markIndex) => ({
+    duration: unit * (mark === "-" ? 3 : 1),
+    gapBefore: { duration: unit * (markIndex ? 1 : index ? 3 : 0) }
+  })));
+  return pulsePlan(marks);
 }
 
 const key = bindMorseKey(keyButton, {
   onPress() {
+    stopPlayback();
     sendKey(1);
-    const context = getAudio();
-    if (context.state !== "running") context.resume().catch(() => {});
-    sidetone = startKeyTone(context, audioSettings);
+    if (audioEnabled && audio?.state === "running") sidetone = startKeyTone(audio, settings);
   },
   onRelease(send) {
     if (send) sendKey(0);
-    stopKeyTone(sidetone);
+    if (sidetone) stopKeyTone(sidetone);
     sidetone = null;
   }
 });
-
-function updateReplay() {
-  const replay = $("#mission-replay");
-  replay.disabled = !pulses.length;
-  replay.textContent = playing ? "Arrêter la réécoute" : "Réécouter";
-}
-
-function clearSignal() {
-  stopTones();
-  pulses = [];
-  trace.reset();
-  $("#mission-decoded").value = "";
-  $("#mission-send-progress").textContent = "";
-  updateReplay();
-}
-
-function renderEntry() {
-  $("#mission-enter").textContent = missionId ? "Rejoindre la mission" : "Créer une mission";
-  $("#mission-enter").disabled = !socket.connected;
-  $("#mission-assist-choice").hidden = Boolean(missionId);
-  $("#mission-new").hidden = !missionId;
-}
 
 function showError(message) {
   $("#mission-error").textContent = message;
   $("#mission-error").hidden = !message;
 }
-
 function setRoom(id) {
   missionId = id;
   const url = new URL(location.href);
   url.hash = id ? new URLSearchParams({ mission: id }).toString() : "";
   history.replaceState(null, "", url);
 }
+function getSeat() { return missionId && sessionStorage.getItem(`morse-seat-${missionId}`); }
 
-function seat() {
-  return missionId && sessionStorage.getItem(`morse-seat-${missionId}`);
+function renderEntry() {
+  $("#mission-enter").textContent = missionId ? "Rejoindre l’expédition" : "Ouvrir une expédition";
+  $("#mission-enter").disabled = !socket.connected;
+  $("#mission-assist-choice").hidden = Boolean(missionId);
+  $("#mission-new").hidden = !missionId;
 }
-
-function showJoined(id, token) {
-  setRoom(id);
-  sessionStorage.setItem(`morse-seat-${id}`, token);
-  entry.hidden = true;
-  $("#mission-session").hidden = false;
-  $("#mission-link").value = location.href;
-  showError("");
-}
-
-function showEntry(message) {
+function resetEntry(message) {
   if (missionId) sessionStorage.removeItem(`morse-seat-${missionId}`);
   setRoom(null);
   mission = null;
-  selectedCoordinate = null;
-  submitting = false;
-  newMarker = null;
-  coordinatesVisible = null;
-  notebook.close();
-  guide.close();
-  entry.hidden = false;
-  $("#mission-session").hidden = true;
+  selection = "";
+  view = "scene";
+  journal.close();
   clearSignal();
-  showError(message);
   renderEntry();
   render();
+  showError(message);
 }
-
-function renderMap() {
-  const found = mission?.found ?? [];
-  const canGuess = mission?.role === "navigation" && mission.phase === "active" && mission.radioReady;
-  const showCoordinates = coordinatesVisible ?? mission?.assisted ?? true;
-  chart.toggleAttribute("data-coordinates", showCoordinates);
-  coordinateToggle.setAttribute("aria-pressed", String(showCoordinates));
-  for (const [coordinate, { cell, icon }] of cells) {
-    const marker = found.indexOf(coordinate);
-    const passage = mission?.passage === coordinate;
-    const chest = marker === 4;
-    const wrong = mission?.wrong.includes(coordinate) ?? false;
-    const disabled = !canGuess || marker !== -1 || passage || wrong;
-    cell.toggleAttribute("data-passage", passage);
-    cell.toggleAttribute("data-found", marker !== -1);
-    cell.toggleAttribute("data-chest", chest);
-    cell.toggleAttribute("data-new", coordinate === newMarker);
-    cell.toggleAttribute("data-wrong", wrong);
-    cell.setAttribute("aria-pressed", String(coordinate === selectedCoordinate));
-    cell.setAttribute("aria-disabled", String(disabled));
-    cell.tabIndex = disabled ? -1 : 0;
-    cell.setAttribute("aria-label", marker !== -1 ? `${coordinate}, balise ${marker + 1} · ${mission.trail[marker].name}`
-      : `${coordinate}${passage ? ", point de passage" : wrong ? ", piste écartée" : ""}`);
-    icon.textContent = chest ? "✦" : marker !== -1 ? String(marker + 1) : passage ? "◆" : wrong ? "×" : "";
+function setView(next) {
+  view = next;
+  renderStage();
+}
+function renderStage() {
+  const adventure = mission?.adventure;
+  const option = adventure?.step === "call" && adventure.options.find(({ id }) => id === selection);
+  let scene = ["coast", "23 h 47 · Au large", "Le phare vient de s’éteindre.", "Dans le brouillard, un bateau attend. Sur la fréquence de secours, trois lettres se répètent."];
+  if (mission?.phase !== "waiting" && adventure) {
+    scene = scenes[adventure.step];
+    if (adventure.step === "branch") scene = [adventure.route, adventure.routeTitle, adventure.route === "cove" ? "Une batterie sous le plancher" : "Une ligne dans la nuit", adventure.scene];
+    if (option) scene = ["plaque", "Plaque d’identification", option.label, `Indicatif gravé dans le métal · ${option.plaque}`];
   }
-  chart.toggleAttribute("data-ready", Boolean(canGuess));
-  $("#mission-choose").hidden = !canGuess;
-  const confirm = $("#mission-confirm");
-  confirm.disabled = !canGuess || !selectedCoordinate || submitting;
-  confirm.textContent = selectedCoordinate ? `Valider ${selectedCoordinate}` : "Valider le repère";
-  $("#mission-map-feedback").textContent = selectedCoordinate ? `Repère choisi · ${selectedCoordinate}`
-    : mission?.wrong.length ? "Cette piste est écartée. Choisissez un autre repère."
-      : "Choisissez un repère puis validez-le.";
+  if (stageImage.dataset.art !== scene[0]) {
+    stageImage.dataset.art = scene[0];
+    if (motion.matches) {
+      stageArt.getAnimations().forEach((animation) => animation.cancel());
+      stageArt.animate([{ opacity: .35, transform: "scale(1.02)" }, { opacity: 1, transform: "none" }], { duration: 540, easing: "ease-out" });
+    }
+  }
+  stageImage.toggleAttribute("data-rescued", adventure?.step === "rescued");
+  for (const [index, selector] of ["#mission-scene-location", "#mission-scene-title", "#mission-scene-text"].entries()) {
+    const element = $(selector);
+    if (element.textContent !== scene[index + 1]) element.textContent = scene[index + 1];
+  }
+  stageImage.hidden = view !== "scene";
+  $("#mission-map").hidden = view !== "map";
+  $("#mission-view-scene").setAttribute("aria-pressed", String(view === "scene"));
+  $("#mission-view-map").setAttribute("aria-pressed", String(view === "map"));
   drawPath();
 }
 
 function drawPath() {
-  const context = pathCanvas.getContext("2d");
   const width = chart.clientWidth;
   const height = chart.clientHeight;
+  const context = pathCanvas.getContext("2d");
   if (!context || !width || !height) return;
   const density = Math.min(window.devicePixelRatio || 1, 2);
-  pathCanvas.width = Math.round(width * density);
-  pathCanvas.height = Math.round(height * density);
+  pathCanvas.width = width * density;
+  pathCanvas.height = height * density;
   context.scale(density, density);
-  const found = [...(mission?.found ?? [])];
-  if (mission?.passage && found.length >= 3) found.splice(3, 0, mission.passage);
-  if (found.length < 2) return;
-  const origin = pathCanvas.getBoundingClientRect();
+  const visited = mission?.adventure.visited ?? [];
   context.beginPath();
-  for (const [index, coordinate] of found.entries()) {
-    const marker = cells.get(coordinate).icon.getBoundingClientRect();
-    const x = marker.left + marker.width / 2 - origin.left;
-    const y = marker.top + marker.height / 2 - origin.top;
-    if (index) context.lineTo(x, y);
-    else context.moveTo(x, y);
-  }
+  visited.forEach((place, index) => {
+    const { x, y } = places[place];
+    if (index) context.lineTo(x * width / 100, y * height / 100);
+    else context.moveTo(x * width / 100, y * height / 100);
+  });
+  context.strokeStyle = "#ffda99";
   context.lineWidth = 2;
-  context.strokeStyle = "#d1eac2";
-  context.lineCap = "round";
-  context.setLineDash([4, 6]);
+  context.setLineDash([4, 4]);
   context.stroke();
 }
+new ResizeObserver(drawPath).observe(chart);
+new ResizeObserver(() => document.body.style.setProperty("--mission-key-height", `${dock.offsetHeight}px`)).observe(dock);
 
-function renderDiscovery() {
-  const discovery = $("#mission-discovery");
-  const note = mission?.trail.at(-1);
-  const passage = mission?.stage?.leg && mission.passage;
-  discovery.hidden = mission?.phase !== "finished" && !newMarker;
-  discovery.toggleAttribute("data-chest", mission?.phase === "finished");
-  if (!note && !passage) return;
-  discovery.querySelector("strong").textContent = mission.phase === "finished" ? "Coffre ouvert"
-    : passage ? `Passage confirmé · ${passage}` : `${note.name} · balise ${mission.found.length}`;
-  discovery.querySelector("span").textContent = mission.phase === "finished" ? "L’île est entièrement explorée."
-    : passage ? "La radio peut transmettre le cap suivant." : `Scellé ${note.seal.word} ajouté au carnet.`;
+function renderMap() {
+  const adventure = mission?.adventure;
+  const routeChoice = adventure?.step === "route";
+  for (const [id, pin] of pinButtons) {
+    pin.disabled = mission?.phase !== "active" || !(routeChoice || mission.radioReady) || !adventure.markers.includes(id);
+    pin.toggleAttribute("data-visited", Boolean(adventure?.visited.includes(id)));
+    pin.toggleAttribute("data-current", Boolean(adventure?.focus === id && mission.phase !== "waiting"));
+  }
+  $("#mission-map-note").textContent = routeChoice ? "Le pont est coupé. La crique et la voie ferrée restent accessibles."
+    : adventure?.visited.length ? adventure.visited.map((id) => places[id].label).join(" → ")
+    : "La côte de l’île, de la jetée jusqu’au phare.";
 }
 
-function renderTrail() {
-  const records = mission?.trail ?? [];
-  $("#mission-notebook-link").hidden = !records.length;
-  if (!records.length && notebook.open) notebook.close();
-  $("#mission-trail").replaceChildren(...records.map(({ coordinate, name, call, seal }) => {
-    const row = document.createElement("li");
-    const location = document.createElement("strong");
-    location.textContent = `${coordinate} · ${name} (${call})`;
-    row.append(location);
-    if (seal) {
-      const code = document.createElement("span");
-      code.textContent = `${seal.word} · ${seal.axis.toLowerCase()} ${seal.value}`;
-      row.append(code);
-    }
-    return row;
+function renderJournal() {
+  const records = mission?.adventure.records ?? [];
+  $("#mission-journal-empty").hidden = Boolean(records.length);
+  $("#mission-records").replaceChildren(...records.map(({ title, detail }) => {
+    const item = document.createElement("li");
+    const label = document.createElement("strong");
+    const text = document.createElement("p");
+    label.textContent = title;
+    text.textContent = detail;
+    item.append(label, text);
+    return item;
   }));
 }
 
-function renderSendProgress(decoded) {
-  if (!mission?.message || !decoded) return;
-  const expected = mission.message.replaceAll(" ", "");
-  const sent = decoded.replaceAll(" ", "");
-  $("#mission-send-progress").textContent = expected.startsWith(sent)
-    ? `${sent.length} / ${expected.length} caractères confirmés`
-    : "Le texte décodé diverge du message. Effacez l’envoi puis recommencez.";
+function act(action, value) {
+  if (mission?.phase !== "active") return;
+  const { run, step } = mission.adventure;
+  socket.emit("mission:act", { run, step, action, value });
 }
 
-function formatTime(ms) {
-  const seconds = Math.floor(ms / 1000);
-  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+function selectOption(id) {
+  const state = mission?.adventure;
+  if (!state?.options.some((option) => option.id === id)) return;
+  if (state.count > 1) {
+    if (selection.length >= state.count) return;
+    selection += id;
+  } else selection = id;
+  if (state.step === "call") setView("scene");
+  renderActions();
+}
+
+function actionButton(label, type, callback) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = type;
+  button.textContent = label;
+  button.addEventListener("click", callback);
+  return button;
+}
+
+function renderActions() {
+  const state = mission?.adventure;
+  const ignition = state?.step === "ignite";
+  const choosing = state?.options.length && (state.step === "route" || mission.radioReady);
+  actionPanel.hidden = mission?.phase !== "active" || !(ignition || choosing);
+  if (actionPanel.hidden) return;
+  const focus = actionPanel.contains(document.activeElement) ? document.activeElement.dataset.control : null;
+  if (ignition) {
+    const button = actionButton(state.armed.you ? "Votre poste est prêt" : mission.role === "radio" ? "Donner le top radio" : "Alimenter la lentille", "mission-action", () => act("arm"));
+    button.disabled = state.armed.you;
+    button.dataset.control = "arm";
+    const readiness = document.createElement("p");
+    readiness.setAttribute("role", "status");
+    readiness.textContent = state.armed.partner ? "Votre partenaire est prêt." : "En attente de l’autre poste.";
+    actionPanel.replaceChildren(button, readiness);
+  } else {
+    const list = document.createElement("div");
+    list.className = "mission-choices";
+    if (state.step === "call") list.classList.add("mission-plaques");
+    if (state.step === "route") list.classList.add("mission-route-choices");
+    if (state.step === "lantern") list.classList.add("mission-lamp-choices");
+    const multiple = state.count > 1;
+    for (const option of state.options) {
+      const button = actionButton(option.label, "mission-option", () => selectOption(option.id));
+      button.dataset.control = option.id;
+      if (!multiple) button.setAttribute("aria-pressed", String(selection === option.id));
+      if (option.mark) {
+        const mark = document.createElement("span");
+        mark.textContent = option.mark;
+        button.prepend(mark);
+      }
+      if (option.detail || option.plaque) {
+        const detail = document.createElement("small");
+        detail.textContent = option.plaque || option.detail;
+        button.append(detail);
+      }
+      list.append(button);
+    }
+    const confirmLabels = { call: "Ouvrir cette porte", route: "Emprunter ce chemin", tunnel: "Déverrouiller la grille", lantern: "Régler la lentille", branch: state.route === "cove" ? "Libérer la batterie" : "Rétablir la ligne" };
+    const confirm = actionButton(confirmLabels[state.step], "mission-action", () => act(state.step === "route" ? "route" : "solve", selection));
+    confirm.dataset.control = "confirm";
+    confirm.disabled = multiple ? selection.length !== state.count : !selection;
+    actionPanel.replaceChildren(list);
+    if (multiple) {
+      const display = document.createElement("output");
+      display.className = "mission-sequence";
+      display.setAttribute("aria-live", "polite");
+      display.textContent = Array.from({ length: state.count }, (_, index) => state.options.find(({ id }) => id === selection[index])?.mark ?? "□").join("  ");
+      const clear = actionButton("Reprendre l’ordre", "mission-pill", () => { selection = ""; renderActions(); });
+      clear.dataset.control = "clear";
+      actionPanel.append(display, clear);
+    }
+    actionPanel.append(confirm);
+    if (state.feedback) {
+      const feedback = document.createElement("p");
+      feedback.className = "mission-feedback";
+      feedback.setAttribute("role", "status");
+      feedback.textContent = state.feedback;
+      actionPanel.append(feedback);
+    }
+  }
+  if (focus) [...actionPanel.querySelectorAll("button")].find((button) => button.dataset.control === focus && !button.disabled)?.focus({ preventScroll: true });
+}
+
+function renderSignal() {
+  const state = mission?.adventure;
+  const radio = mission?.role === "radio";
+  $("#mission-decoded").value = decoded;
+  const progress = $("#mission-send-progress");
+  if (!decoded || !radio) progress.textContent = "";
+  else if (mission.radioReady) progress.textContent = "Signal transmis";
+  else if (state.message && !state.message.startsWith(decoded)) progress.textContent = "La lecture diverge. Vous pouvez effacer l’envoi.";
+  else progress.textContent = decoded;
+  renderPlayback();
+}
+
+function renderTuner() {
+  const tuning = mission?.adventure.meter;
+  const tuner = $("#mission-tuner");
+  if (!tuning) { tuner.hidden = true; return; }
+  const dial = $("#mission-frequency");
+  if (tuner.hidden) dial.value = tuning.position;
+  tuner.hidden = false;
+  $(".mission-tuner-face").style.setProperty("--needle", `${(Number(dial.value) - 5) * 29}deg`);
+  $("#mission-frequency-label").value = `Canal ${dial.value}`;
+  $("#mission-strength").value = tuning.strength;
+  $("#mission-strength-label").value = tuning.strength >= 75 ? "Signal proche" : tuning.strength >= 45 ? "Signal faible" : "Parasites";
 }
 
 function render() {
   const active = mission?.phase === "active";
   const radio = mission?.role === "radio";
-  const sending = Boolean(active && radio && !mission.radioReady);
-  const navigator = Boolean(active && !radio);
+  const state = mission?.adventure;
+  const sending = Boolean(active && radio && (state.message || state.beacon) && !mission.radioReady);
+  const receiving = Boolean(active && !radio && ["call", "branch", "tunnel", "lantern"].includes(state.step));
   if (!sending) key.cancel();
   keyButton.disabled = !sending;
-  $("#mission-key-panel").hidden = !sending;
-  dock.hidden = !active;
-  if (!active && guide.open) guide.close();
-  document.body.toggleAttribute("data-mission-active", active);
-  renderMap();
-  renderTrail();
-  renderDiscovery();
+  dock.hidden = !sending;
+  document.body.toggleAttribute("data-key-dock", sending);
+  entry.hidden = Boolean(mission);
+  $("#mission-session").hidden = !mission;
+  $("#mission-journal-open").hidden = !mission;
+  $("#mission-lobby").hidden = mission?.phase !== "waiting";
+  $("#mission-paused").hidden = mission?.phase !== "paused";
+  $("#mission-game").hidden = !active;
+  $("#mission-result").hidden = mission?.phase !== "finished";
+
+  for (const [index, chapter] of chapters.entries()) {
+    chapter.toggleAttribute("data-done", index < (state?.chapter ?? 0));
+    if (index === (state?.chapter ?? 0)) chapter.setAttribute("aria-current", "step");
+    else chapter.removeAttribute("aria-current");
+  }
   clearInterval(clockTimer);
-  const at = performance.now();
-  const tick = () => {
-    $("#mission-clock").value = formatTime((mission?.elapsedMs ?? 0) + (mission?.penalty ?? 0) * 1000 + (active ? performance.now() - at : 0));
-  };
+  const now = performance.now();
+  function tick() {
+    const seconds = Math.floor(((mission?.elapsedMs ?? 0) + (active ? performance.now() - now : 0)) / 1000);
+    $("#mission-clock").value = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  }
   tick();
-  if (active) clockTimer = setInterval(tick, 250);
-  $("#mission-progress").textContent = `${mission?.found.length ?? 0} / ${mission?.total ?? 5} balises`;
-  for (const [index, step] of stages.entries()) {
-    const done = index < (mission?.found.length ?? 0);
-    step.toggleAttribute("data-done", done);
-    if (mission?.phase === "active" && index === mission.found.length) step.setAttribute("aria-current", "step");
-    else step.removeAttribute("aria-current");
-  }
-  const penalty = $("#mission-penalty");
-  penalty.textContent = mission?.penalty ? `+${mission.penalty} s` : "";
-  penalty.setAttribute("aria-label", mission?.penalty ? `${mission.penalty} secondes de pénalité` : "");
+  if (active) clockTimer = setInterval(tick, 500);
+
+  renderStage();
+  renderMap();
+  renderJournal();
+  updateAtmosphere();
   if (!mission) return;
-  $("#mission-role").textContent = mission.phase === "finished" ? "Piste terminée" : radio ? "Radio" : "Navigation";
-  $("#mission-team").textContent = mission.players.map(({ name, online }) => `${name}${online ? "" : " (déconnecté)"}`).join(" · ");
-  $("#mission-status").textContent = {
-    waiting: "Partagez le lien pour attendre votre partenaire.",
-    paused: "Mission en pause. Le chrono reprend au retour de votre partenaire.",
-    active: radio ? (mission.radioReady ? "Message validé. Votre partenaire peut choisir un repère." : `Transmettez le message à ${mission.wpm} WPM.`)
-      : (mission.radioReady ? "Interprétez le message, puis validez un repère sur la carte." : "Écoutez votre partenaire. Les repères s’activent à la fin du message."),
-    finished: `Vous avez trouvé les cinq balises ensemble · ${mission.errors} ${mission.errors === 1 ? "erreur" : "erreurs"}.`
-  }[mission.phase];
-  $("#mission-share").hidden = mission.phase !== "waiting";
-  $("#mission-instructions").hidden = !active;
-  $("#mission-clue").hidden = !active || !radio;
-  $("#mission-navigation").hidden = !navigator;
-  $("#mission-trace").hidden = !active || (!radio && !mission.assisted);
-  $("#mission-decoded").hidden = !navigator || !mission.assisted;
-  $("#mission-send-progress").hidden = !active || !radio;
-  $("#mission-reference-guide").hidden = !radio;
-  $("#mission-dock-role").textContent = radio ? (sending ? "Radio · message à transmettre" : "Radio · message validé")
-    : (mission.radioReady ? "Navigation · repère à valider" : "Navigation · en écoute");
-  $("#mission-result").hidden = mission.phase !== "finished";
+  $("#mission-role").textContent = mission.phase === "finished" ? "Liaison rétablie" : radio ? "Radio" : "Navigation";
+  $("#mission-team").textContent = mission.players.map(({ name, online }) => name + (online ? "" : " (hors ligne)")).join(" · ");
   $("#mission-restart").disabled = mission.players.some(({ online }) => !online);
+  $("#mission-summary").textContent = state.routeTitle ? `${state.routeTitle} vous a menés au phare. L’équipage est en sécurité.` : "";
+  if (!active) return;
+
+  $("#mission-objective-title").textContent = state.title;
+  $("#mission-objective").textContent = state.instructions;
   $("#mission-hint").disabled = Boolean(mission.hint);
-  $("#mission-hint").textContent = mission.assisted ? "Indice gratuit" : "Indice (+15 s)";
   $("#mission-hint-text").textContent = mission.hint;
-  if (active) {
-    const { title, rule, leg, legs } = mission.stage;
-    $("#mission-stage").textContent = legs > 1 ? `${title} · ${leg + 1}/${legs}` : title;
-    $("#mission-rule").textContent = leg ? `Repartez du point de passage ${mission.passage} et interprétez le deuxième message.` : rule;
-    $("#mission-guide-stage").textContent = $("#mission-stage").textContent;
-    $("#mission-guide-rule").textContent = $("#mission-rule").textContent;
-  }
-  if (active && radio && mission.message) {
-    $("#mission-message").value = mission.message;
-    $("#mission-reference").textContent = [...new Set(mission.message.replaceAll(" ", ""))]
-      .map((character) => `${character} ${MORSE[character].replaceAll("-", "━")}`).join("   ·   ");
-    const unit = Math.round(1200 / mission.wpm);
-    $("#mission-pace").textContent = `Point ${unit} ms · trait ${3 * unit} ms · pause entre caractères ${3 * unit} ms`;
-  }
+  $("#mission-beacon").hidden = !state.beacon;
+  $("#mission-beacon-marks").value = state.beacon ? morseMarks(state.beacon) : "";
+  $("#mission-reception").hidden = !receiving;
+  $("#mission-listening").textContent = mission.radioReady ? "Message reçu" : "Écoute de la fréquence…";
+  $("#mission-decoded").hidden = !receiving || !mission.assisted;
+  $("#mission-trace").hidden = !(sending || receiving);
+  $("#mission-message").value = state.message || "Relayer la balise";
+  renderTuner();
+  renderActions();
+  renderSignal();
 }
 
 entry.addEventListener("submit", (event) => {
   event.preventDefault();
   const callsign = name.value.trim().toUpperCase();
-  if (missionId) socket.emit("mission:join", { id: missionId, name: callsign, seat: seat() });
-  else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked });
+  if (missionId) socket.emit("mission:join", { id: missionId, name: callsign, seat: getSeat() });
+  else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked, scenario: "last-signal" });
+  showError("");
 });
-$("#mission-new").addEventListener("click", () => { setRoom(null); renderEntry(); showError(""); });
-$("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave"); showEntry(""); });
-$("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
+$("#mission-new").addEventListener("click", () => resetEntry(""));
+$("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave"); resetEntry(""); });
 $("#mission-restart").addEventListener("click", () => socket.emit("mission:restart"));
+$("#mission-view-scene").addEventListener("click", () => setView("scene"));
+$("#mission-view-map").addEventListener("click", () => setView("map"));
+$("#mission-journal-open").addEventListener("click", () => journal.showModal());
 $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
-$("#mission-notebook-link").addEventListener("click", () => notebook.showModal());
-$("#mission-guide-open").addEventListener("click", () => guide.showModal());
-coordinateToggle.addEventListener("click", () => {
-  coordinatesVisible = coordinateToggle.getAttribute("aria-pressed") !== "true";
-  renderMap();
+$("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
+$("#mission-frequency").addEventListener("input", (event) => { act("tune", Number(event.target.value)); renderTuner(); });
+$("#mission-sound").addEventListener("click", async () => {
+  if (!audioEnabled) { await enableSound(); return; }
+  audioEnabled = false;
+  $("#mission-sound").setAttribute("aria-pressed", "false");
+  $("#mission-sound").textContent = "Activer le son";
+  if (sidetone) stopKeyTone(sidetone);
+  if (remoteVoice) stopKeyTone(remoteVoice);
+  sidetone = remoteVoice = remoteOrigin = null;
+  stopPlayback();
 });
-$("#mission-confirm").addEventListener("click", () => {
-  if (!selectedCoordinate || submitting) return;
-  submitting = true;
-  $("#mission-confirm").disabled = true;
-  socket.emit("mission:guess", selectedCoordinate);
-});
-$("#mission-audio").addEventListener("click", async () => {
-  try {
-    await getAudio().resume();
-    $("#mission-audio").textContent = "Son activé";
-  } catch {
-    showError("Le navigateur n’a pas activé l’audio.");
-  }
-});
-$("#mission-replay").addEventListener("click", async () => {
-  if (playing) return stopPlayback();
-  const id = {};
-  playback = id;
-  const started = await player.play(pulsePlan(pulses), 1, stopPlayback);
-  if (playback !== id) return;
-  playing = started;
-  if (!started) showError("Activez le son pour réécouter la transmission.");
-  updateReplay();
-});
+$("#mission-beacon-play").addEventListener("click", () => playSignal("beacon", beaconPlan(mission.adventure.beacon, mission.wpm)));
+$("#mission-replay").addEventListener("click", () => playSignal("radio", pulsePlan(pulses)));
 $("#mission-invite").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(location.href);
@@ -406,72 +531,74 @@ $("#mission-invite").addEventListener("click", async () => {
 
 socket.on("connect", () => {
   renderEntry();
-  if (seat()) socket.emit("mission:join", { id: missionId, seat: seat() });
+  if (getSeat()) socket.emit("mission:join", { id: missionId, seat: getSeat() });
 });
 socket.on("disconnect", () => {
   renderEntry();
   clearSignal();
   if (mission && mission.phase !== "finished") {
-    selectedCoordinate = null;
-    submitting = false;
     mission.phase = "paused";
     render();
   }
 });
-socket.on("mission:joined", ({ id, seat }) => showJoined(id, seat));
-socket.on("mission:closed", showEntry);
+socket.on("mission:joined", ({ id, seat }) => {
+  setRoom(id);
+  localStorage.setItem("morse-live-callsign", name.value.trim().toUpperCase());
+  sessionStorage.setItem(`morse-seat-${id}`, seat);
+  $("#mission-link").value = location.href;
+  $("#mission-share-status").textContent = "";
+  $("#mission-link").hidden = true;
+  showError("");
+});
+socket.on("mission:closed", resetEntry);
 socket.on("mission:state", (next) => {
-  const changedStage = mission?.found.length !== next.found.length;
-  const changedLeg = mission?.stage?.leg !== next.stage?.leg;
-  if (changedStage || changedLeg || (mission?.radioReady && !next.radioReady)) {
-    selectedCoordinate = null;
-    submitting = false;
-    clearSignal();
-  } else if (next.wrong.includes(selectedCoordinate) || next.phase !== "active") {
-    selectedCoordinate = null;
-    submitting = false;
+  if (!next.adventure) {
+    resetEntry("Cette invitation correspond à l’ancien parcours. Ouvrez une nouvelle expédition.");
+    socket.disconnect().connect();
+    return;
   }
-  if ((changedStage && next.found.length) || (changedLeg && next.stage?.leg)) {
-    newMarker = changedStage ? next.found.at(-1) : next.passage;
-    clearTimeout(markerTimer);
-    markerTimer = setTimeout(() => { newMarker = null; renderMap(); renderDiscovery(); }, 3500);
+  const changed = mission?.adventure.step !== next.adventure.step || mission?.adventure.run !== next.adventure.run;
+  const rescued = mission?.adventure.step === "ignite" && next.adventure.step === "rescued";
+  const reenter = mission?.phase !== "active" && next.phase === "active";
+  const wrong = mission?.errors !== next.errors;
+  if (changed) clearSignal();
+  if (changed || wrong) selection = "";
+  if (changed || reenter) {
+    $("#mission-tuner").hidden = true;
+    view = next.role === "navigation" && ["tune", "call", "route"].includes(next.adventure.step) && next.phase === "active" ? "map" : "scene";
   }
   mission = next;
   render();
+  if (rescued && audioEnabled) playSignal("reply", beaconPlan("K", next.wpm));
 });
-socket.on("mission:clear", clearSignal);
+socket.on("mission:clear", () => clearSignal({ keepSidetone: true }));
 socket.on("mission:recording", (saved) => {
   pulses = saved;
   trace.reset();
   for (const pulse of saved) trace.appendPulse(pulse);
-  updateReplay();
+  renderPlayback();
 });
 socket.on("mission:pulse", (pulse) => {
   pulses.push(pulse);
   trace.appendPulse(pulse);
-  updateReplay();
+  renderPlayback();
 });
-socket.on("mission:decoded", (decoded) => {
-  $("#mission-decoded").value = decoded;
-  renderSendProgress(decoded);
-});
+socket.on("mission:decoded", (message) => { decoded = message; renderSignal(); });
 socket.on("mission:signal:state", (event) => {
-  if (audio?.state !== "running") return;
+  if (!audioEnabled || audio?.state !== "running") return;
   remoteOrigin ??= { timestamp: event.timestamp, time: audio.currentTime + .095 };
   const at = event.forced ? audio.currentTime : Math.max(audio.currentTime, remoteOrigin.time + (event.timestamp - remoteOrigin.timestamp) / 1000);
   if (event.state === 1) {
     stopPlayback();
     stopKeyTone(remoteVoice);
-    remoteVoice = startKeyTone(audio, audioSettings, at);
+    remoteVoice = startKeyTone(audio, settings, at);
   } else {
     stopKeyTone(remoteVoice, at);
     remoteVoice = null;
   }
 });
-socket.on("protocol:error", ({ message }) => {
-  if (mission && mission.phase === "paused" && !entry.hidden) renderEntry();
-  showError(message);
-});
-window.addEventListener("pagehide", stopTones);
+socket.on("protocol:error", ({ message }) => { showError(message); });
+document.addEventListener("visibilitychange", updateAtmosphere);
+window.addEventListener("pagehide", () => clearSignal());
 renderEntry();
 render();
