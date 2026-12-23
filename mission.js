@@ -11,6 +11,10 @@ const keyButton = $("#key");
 const board = $("#mission-map");
 const chart = board.parentElement;
 const pathCanvas = $("#mission-path");
+const dock = $("#mission-dock");
+const notebook = $("#mission-notebook");
+const guide = $("#mission-guide");
+const coordinateToggle = $("#mission-coordinates");
 const stages = [...$("#mission-steps").children];
 const trace = createMorseTimeline($("#mission-timeline"), "Le signal arrive ici.");
 const name = $("#mission-name");
@@ -35,6 +39,7 @@ let selectedCoordinate = null;
 let submitting = false;
 let newMarker = null;
 let markerTimer;
+let coordinatesVisible = null;
 
 const player = createSignalPlayer(getAudio, () => audioSettings);
 
@@ -50,10 +55,13 @@ for (const letter of mapRows) {
     const icon = document.createElement("span");
     icon.className = "mission-marker";
     icon.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    text.className = "mission-coordinate";
+    text.textContent = coordinate;
     cell.className = "mission-cell";
     cell.type = "button";
     cell.dataset.coordinate = coordinate;
-    cell.append(icon, coordinate);
+    cell.append(icon, text);
     cell.addEventListener("click", (event) => {
       if (cell.getAttribute("aria-disabled") === "true" || submitting) return;
       selectedCoordinate = coordinate;
@@ -65,6 +73,9 @@ for (const letter of mapRows) {
   }
 }
 new ResizeObserver(drawPath).observe(chart);
+new ResizeObserver(() => {
+  document.body.style.setProperty("--mission-dock-height", `${dock.offsetHeight}px`);
+}).observe(dock);
 
 function stopPlayback() {
   player.stop();
@@ -150,6 +161,9 @@ function showEntry(message) {
   selectedCoordinate = null;
   submitting = false;
   newMarker = null;
+  coordinatesVisible = null;
+  notebook.close();
+  guide.close();
   entry.hidden = false;
   $("#mission-session").hidden = true;
   clearSignal();
@@ -161,6 +175,9 @@ function showEntry(message) {
 function renderMap() {
   const found = mission?.found ?? [];
   const canGuess = mission?.role === "navigation" && mission.phase === "active" && mission.radioReady;
+  const showCoordinates = coordinatesVisible ?? mission?.assisted ?? true;
+  chart.toggleAttribute("data-coordinates", showCoordinates);
+  coordinateToggle.setAttribute("aria-pressed", String(showCoordinates));
   for (const [coordinate, { cell, icon }] of cells) {
     const marker = found.indexOf(coordinate);
     const passage = mission?.passage === coordinate;
@@ -222,7 +239,7 @@ function renderDiscovery() {
   const discovery = $("#mission-discovery");
   const note = mission?.trail.at(-1);
   const passage = mission?.stage?.leg && mission.passage;
-  discovery.hidden = !note && !passage;
+  discovery.hidden = mission?.phase !== "finished" && !newMarker;
   discovery.toggleAttribute("data-chest", mission?.phase === "finished");
   if (!note && !passage) return;
   discovery.querySelector("strong").textContent = mission.phase === "finished" ? "Coffre ouvert"
@@ -232,9 +249,9 @@ function renderDiscovery() {
 }
 
 function renderTrail() {
-  const notebook = $("#mission-notebook");
   const records = mission?.trail ?? [];
-  notebook.hidden = !records.length;
+  $("#mission-notebook-link").hidden = !records.length;
+  if (!records.length && notebook.open) notebook.close();
   $("#mission-trail").replaceChildren(...records.map(({ coordinate, name, call, seal }) => {
     const row = document.createElement("li");
     const location = document.createElement("strong");
@@ -271,7 +288,8 @@ function render() {
   if (!sending) key.cancel();
   keyButton.disabled = !sending;
   $("#mission-key-panel").hidden = !sending;
-  document.body.toggleAttribute("data-sending", sending);
+  dock.hidden = !active;
+  if (!active && guide.open) guide.close();
   document.body.toggleAttribute("data-mission-active", active);
   renderMap();
   renderTrail();
@@ -290,8 +308,9 @@ function render() {
     if (mission?.phase === "active" && index === mission.found.length) step.setAttribute("aria-current", "step");
     else step.removeAttribute("aria-current");
   }
-  $("#mission-penalty").textContent = mission?.penalty ? `+${mission.penalty} s de pénalité` : "";
-  $("#mission-compass").hidden = !active;
+  const penalty = $("#mission-penalty");
+  penalty.textContent = mission?.penalty ? `+${mission.penalty} s` : "";
+  penalty.setAttribute("aria-label", mission?.penalty ? `${mission.penalty} secondes de pénalité` : "");
   if (!mission) return;
   $("#mission-role").textContent = mission.phase === "finished" ? "Piste terminée" : radio ? "Radio" : "Navigation";
   $("#mission-team").textContent = mission.players.map(({ name, online }) => `${name}${online ? "" : " (déconnecté)"}`).join(" · ");
@@ -307,16 +326,22 @@ function render() {
   $("#mission-clue").hidden = !active || !radio;
   $("#mission-navigation").hidden = !navigator;
   $("#mission-trace").hidden = !active || (!radio && !mission.assisted);
+  $("#mission-decoded").hidden = !navigator || !mission.assisted;
+  $("#mission-send-progress").hidden = !active || !radio;
+  $("#mission-reference-guide").hidden = !radio;
+  $("#mission-dock-role").textContent = radio ? (sending ? "Radio · message à transmettre" : "Radio · message validé")
+    : (mission.radioReady ? "Navigation · repère à valider" : "Navigation · en écoute");
   $("#mission-result").hidden = mission.phase !== "finished";
   $("#mission-restart").disabled = mission.players.some(({ online }) => !online);
   $("#mission-hint").disabled = Boolean(mission.hint);
   $("#mission-hint").textContent = mission.assisted ? "Indice gratuit" : "Indice (+15 s)";
-  $("#mission-notebook-link").hidden = mission.found.length < 2;
   $("#mission-hint-text").textContent = mission.hint;
   if (active) {
     const { title, rule, leg, legs } = mission.stage;
     $("#mission-stage").textContent = legs > 1 ? `${title} · ${leg + 1}/${legs}` : title;
     $("#mission-rule").textContent = leg ? `Repartez du point de passage ${mission.passage} et interprétez le deuxième message.` : rule;
+    $("#mission-guide-stage").textContent = $("#mission-stage").textContent;
+    $("#mission-guide-rule").textContent = $("#mission-rule").textContent;
   }
   if (active && radio && mission.message) {
     $("#mission-message").value = mission.message;
@@ -338,11 +363,11 @@ $("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
 $("#mission-restart").addEventListener("click", () => socket.emit("mission:restart"));
 $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
-$("#mission-notebook-link").addEventListener("click", (event) => {
-  event.preventDefault();
-  const notebook = $("#mission-notebook");
-  notebook.open = true;
-  notebook.scrollIntoView({ block: "nearest" });
+$("#mission-notebook-link").addEventListener("click", () => notebook.showModal());
+$("#mission-guide-open").addEventListener("click", () => guide.showModal());
+coordinateToggle.addEventListener("click", () => {
+  coordinatesVisible = coordinateToggle.getAttribute("aria-pressed") !== "true";
+  renderMap();
 });
 $("#mission-confirm").addEventListener("click", () => {
   if (!selectedCoordinate || submitting) return;
@@ -406,14 +431,10 @@ socket.on("mission:state", (next) => {
     selectedCoordinate = null;
     submitting = false;
   }
-  if (changedStage) {
-    $("#mission-notebook").open = next.found.length >= 2;
-    $("#mission-reference-guide").open = next.assisted || next.found.length === 0;
-  }
   if ((changedStage && next.found.length) || (changedLeg && next.stage?.leg)) {
     newMarker = changedStage ? next.found.at(-1) : next.passage;
     clearTimeout(markerTimer);
-    markerTimer = setTimeout(() => { newMarker = null; renderMap(); }, 1400);
+    markerTimer = setTimeout(() => { newMarker = null; renderMap(); renderDiscovery(); }, 3500);
   }
   mission = next;
   render();
