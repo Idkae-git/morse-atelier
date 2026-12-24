@@ -133,3 +133,28 @@
     to { opacity: 1; transform: none; }
   }
 }
+
+.site-header-inner { position:relative; gap:10px; }
+.site-nav { margin-inline-start:auto; }
+.site-audio-settings { flex:none; margin:0; border:0; padding:0; }
+.site-audio-settings summary {
+  display:block; min-height:40px; padding:11px 9px; border:1px solid var(--line); border-radius:8px;
+  background:#111720; color:var(--text); font:700 12px/1.35 system-ui,sans-serif; cursor:pointer;
+}
+.site-audio-settings summary::-webkit-details-marker { display:none; }
+.site-audio-settings[open] summary { border-color:var(--accent); }
+.site-audio-panel {
+  position:absolute; z-index:12; top:calc(100% + 4px); right:0; width:min(288px,100%);
+  display:grid; gap:7px; padding:14px; color:var(--text); background:#151c25;
+  border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 30px #0008;
+}
+.site-audio-panel label { display:flex; justify-content:space-between; margin:0; color:var(--text); font:600 13px/1.35 system-ui,sans-serif; }
+.site-audio-panel label span { color:var(--accent); }
+.site-audio-panel .site-audio-check { justify-content:flex-start; align-items:center; gap:7px; min-height:30px; }
+.site-audio-panel input[type="range"] { width:100%; min-width:0; margin:0; accent-color:var(--accent); }
+@media (max-width:720px) {
+  .site-header-inner { gap:5px; }
+  .site-nav { flex:1; min-width:0; }
+  .site-nav :is(a,[aria-current="page"]) { font-size:clamp(10px,2.9vw,13px); }
+  .site-audio-settings summary { max-width:76px; padding:5px 7px; min-height:40px; }
+}

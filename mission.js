@@ -55,6 +55,8 @@ let mission = null;
 let joinByCode = false;
 let view = "scene";
 let preview = null;
+let focusedObject = null;
+const objectDialog = $("#mission-object");
 let selection = "";
 let clockTimer;
 let pulses = [];
@@ -146,9 +148,10 @@ function updateAtmosphere() {
   const art = stageImage.dataset.art;
   const outside = !step || ["coast", "ridge", "cove", "quay", "rescue"].includes(art);
   const tuning = step === "tune" && mission?.adventure.meter;
-  const volume = tuning ? .055 + .09 * (1 - tuning.strength / 100) : outside ? .22 : .12;
+  const volume = tuning ? .035 + .075 * (1 - tuning.strength / 100) : outside ? .14 : .075;
   atmosphere.filter.frequency.setTargetAtTime(tuning ? 1500 : outside ? 900 : 450, audio.currentTime, .14);
-  atmosphere.volume.gain.setTargetAtTime(settings.sound && !playback && !document.hidden ? volume : 0, audio.currentTime, .16);
+  const audible = settings.sound && !playback && !document.hidden;
+  atmosphere.volume.gain.setTargetAtTime(audible ? volume * (sidetone || remoteVoice ? .22 : 1) : 0, audio.currentTime, .035);
 }
 
 function renderSound() {
@@ -200,7 +203,7 @@ function renderPlayback() {
 async function playSignal(source, plan) {
   if (playback === source) { stopPlayback(); return; }
   if (!settings.sound) {
-    $(".mission-audio-settings").open = true;
+    $("#site-audio-settings").open = true;
     showError("Réactivez le son pour écouter le signal.");
     return;
   }
@@ -229,12 +232,14 @@ const key = bindMorseKey(keyButton, {
     if (settings.sound) {
       unlockSound();
       if (audio) sidetone = startKeyTone(audio, settings);
+      updateAtmosphere();
     }
   },
   onRelease(send) {
     if (send) sendKey(0);
     if (sidetone) stopKeyTone(sidetone);
     sidetone = null;
+    updateAtmosphere();
   }
 });
 
@@ -328,7 +333,57 @@ function renderStage() {
   $("#mission-view-map").setAttribute("aria-pressed", String(view === "map"));
   $("#mission-scene-return").hidden = !preview;
   $("#mission-objective-title").hidden = Boolean(adventure?.campaign && view === "scene" && !preview);
+  renderHotspots(adventure);
   drawPath();
+}
+
+const objectPositions = {
+  watch: [[64, 42], [31, 51]], archive: [[34, 47], [70, 38]],
+  weather: [[74, 35]], cistern: [[68, 42], [36, 27]], cave: [[68, 40], [33, 53]],
+  platform: [[65, 38], [30, 43]], rail: [[72, 39], [35, 29]],
+  lantern: [[38, 35], [66, 47]], boatyard: [[40, 43], [69, 33]]
+};
+
+function renderHotspots(state) {
+  const layer = $("#mission-hotspots");
+  const active = mission?.phase === "active" && state?.campaign && !preview && view === "scene";
+  const docs = active ? state.clauses : [];
+  const sync = active && state.control?.type === "sync";
+  layer.hidden = !docs.length && !sync;
+  const signature = JSON.stringify([state?.run, state?.step, docs, sync, state?.armed]);
+  if (layer.dataset.rendered !== signature) {
+    layer.dataset.rendered = signature;
+    const buttons = docs.map((item, index) => {
+      const button = actionButton(item.title, "mission-hotspot", () => {
+        focusedObject = item.id;
+        if (item.text === null) act("inspect", item.id);
+        objectDialog.showModal();
+        renderHotspots(state);
+      });
+      button.dataset.item = item.id;
+      button.toggleAttribute("data-read", item.text !== null);
+      const [x, y] = (objectPositions[state.sceneCard.art] ?? [])[index] ?? (index ? [29, 48] : [58, 33]);
+      button.style.setProperty("--object-x", `${x}%`);
+      button.style.setProperty("--object-y", `${y}%`);
+      return button;
+    });
+    if (sync) {
+      const button = actionButton(state.armed.you ? "Commande enclenchée" : state.control.label, "mission-hotspot", () => act("arm"));
+      button.disabled = state.armed.you;
+      button.toggleAttribute("data-read", state.armed.you || state.armed.partner);
+      button.style.setProperty("--object-x", "54%");
+      button.style.setProperty("--object-y", "37%");
+      buttons.push(button);
+    }
+    layer.replaceChildren(...buttons);
+  }
+  stageImage.toggleAttribute("data-powered", Boolean(sync && (state.armed.you || state.armed.partner)));
+  if (objectDialog.open) {
+    const object = docs.find(({ id }) => id === focusedObject);
+    if (!object) { objectDialog.close(); return; }
+    $("#mission-object-title").textContent = object.title;
+    $("#mission-object-text").textContent = object.text ?? "Ouverture…";
+  }
 }
 
 function drawPath() {
@@ -675,6 +730,15 @@ function render() {
   $("#mission-role").textContent = mission.phase === "finished" ? "Liaison rétablie" : radio ? "Radio" : "Navigation";
   $("#mission-team").textContent = mission.players.map(({ name, online }) => name + (online ? "" : " (hors ligne)")).join(" · ");
   $("#mission-restart").disabled = mission.players.some(({ online }) => !online);
+  const checkpoints = state.checkpoints ?? [];
+  $("#mission-bifurcations").hidden = !checkpoints.length;
+  $("#mission-checkpoints").replaceChildren(...checkpoints.map(({ id, title, visited, total }) => {
+    const button = actionButton(`${title} · ${visited}/${total} pistes explorées`, "mission-pill", () => {
+      socket.emit("mission:restart", { checkpoint: id, run: state.run });
+    });
+    button.disabled = $("#mission-restart").disabled;
+    return button;
+  }));
   $("#mission-ending-title").textContent = state.result?.title ?? "Mission accomplie";
   $("#mission-summary").textContent = state.result?.detail ?? (state.routeTitle ? `${state.routeTitle} vous a menés au phare. L’équipage est en sécurité.` : "");
   const stats = $("#mission-ending-stats");
@@ -717,6 +781,10 @@ $("#mission-join-code").addEventListener("click", () => {
 $("#mission-new").addEventListener("click", () => resetEntry(""));
 $("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave"); resetEntry(""); });
 $("#mission-restart").addEventListener("click", () => socket.emit("mission:restart"));
+objectDialog.addEventListener("close", () => {
+  [...$("#mission-hotspots").children].find((item) => item.dataset.item === focusedObject)?.focus({ preventScroll: true });
+  focusedObject = null;
+});
 $("#mission-view-scene").addEventListener("click", () => setView("scene"));
 $("#mission-view-map").addEventListener("click", () => setView("map"));
 $("#mission-scene-return").addEventListener("click", () => { preview = null; setView("scene"); });
@@ -725,7 +793,7 @@ $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
 $("#mission-frequency").addEventListener("input", (event) => { act("tune", Number(event.target.value)); renderTuner(); });
 $("#mission-sound").addEventListener("click", unlockSound);
-$("#mission-sound-enabled").addEventListener("change", () => { if (settings.sound) unlockSound(); });
+$("#site-audio-enabled").addEventListener("change", () => { if (settings.sound) unlockSound(); });
 audioSettings.subscribe(() => {
   renderSound();
   if (settings.sound) return;
@@ -830,6 +898,7 @@ socket.on("mission:signal:state", (event) => {
     stopKeyTone(remoteVoice, at);
     remoteVoice = null;
   }
+  updateAtmosphere();
 });
 socket.on("protocol:error", ({ message }) => { showError(message); });
 document.addEventListener("visibilitychange", updateAtmosphere);

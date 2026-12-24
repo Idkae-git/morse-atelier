@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { expeditionMessage, expeditionOperator, expeditionView, newExpedition, playExpedition } from "../server/mission-campaign.js";
+import { expeditionMessage, expeditionOperator, expeditionView, newExpedition, playExpedition, resumeExpedition } from "../server/mission-campaign.js";
 import { MORSE } from "../server/morse-alphabet.js";
 
 const answers = {
@@ -71,7 +71,7 @@ function playScenario({ route, depths, rescue, witness, collect, incident }) {
   assert(completed.visited.includes(depths));
   assert(completed.visited.includes(rescue));
   assert.equal(completed.result.evidence, collect ? 3 : 0);
-  return completed.result.title;
+  return { title: completed.result.title, state };
 }
 
 test("all combinations of approach, investigation and rescue are solvable without hints", () => {
@@ -82,7 +82,7 @@ test("all combinations of approach, investigation and rescue are solvable withou
         for (const witness of ["public", "sealed"]) {
           for (const collect of [true, false]) {
             for (const incident of [0, 1]) {
-              endings.add(playScenario({ route, depths, rescue, witness, collect, incident }));
+              endings.add(playScenario({ route, depths, rescue, witness, collect, incident }).title);
             }
           }
         }
@@ -90,4 +90,22 @@ test("all combinations of approach, investigation and rescue are solvable withou
     }
   }
   assert.equal(endings.size, 4);
+});
+
+test("replaying a bifurcation restores its documents, role and plot without mixing branches", () => {
+  const { state } = playScenario({ route: "cove", depths: "archive", rescue: "basin", witness: "public", collect: true, incident: 0 });
+  assert.deepEqual(expeditionView(state, "navigation", true).checkpoints.map(({ id }) => id), ["routes", "depths", "witness", "dispatch"]);
+  const copy = resumeExpedition(state, "depths");
+  assert.equal(copy.run, state.run + 1);
+  assert.equal(expeditionOperator(copy), 1);
+  assert.deepEqual(copy.choices, { route: "cove" });
+  assert.equal(copy.evidence.size, 2);
+  assert.equal(copy.visited.includes("archive"), false);
+  assert.equal(resumeExpedition(copy, "dispatch"), null);
+  const payload = { step: "depths", action: "solve", value: "cistern" };
+  assert.equal(playExpedition(copy, "navigation", { ...payload, run: state.run }, false), undefined);
+  assert.equal(playExpedition(copy, "navigation", { ...payload, run: copy.run }, false), "advance");
+  assert.equal(copy.step, "cistern-depth");
+  assert.equal(copy.explored.get("depths").size, 2);
+  assert.equal(state.choices.depths, "archive");
 });

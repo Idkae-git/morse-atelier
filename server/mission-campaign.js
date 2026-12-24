@@ -12,12 +12,24 @@ export function newExpedition(previous, choose = (available) => available[random
   return {
     run: (previous?.run ?? 0) + 1, incident, scenes: campaignScenes(incident), step: "tune", tuned: 1,
     choices: {}, visited: ["watch"], records: [], seen: [new Set(), new Set()], archive: [[], []],
-    evidence: new Set(), armed: [], mistakes: 0, feedback: ""
+    evidence: new Set(), armed: [], mistakes: 0, feedback: "", checkpoints: new Map(), explored: new Map()
   };
 }
 
 export function expeditionOperator(state) {
   return [2, 3].includes(current(state).chapter) ? 1 : 0;
+}
+
+export function resumeExpedition(state, step) {
+  const saved = state.checkpoints.get(step);
+  if (!saved) return null;
+  const checkpoints = new Map();
+  for (const [id, snapshot] of state.checkpoints) {
+    checkpoints.set(id, snapshot);
+    if (id === step) break;
+  }
+  return { ...state, ...structuredClone(saved), run: state.run + 1, checkpoints,
+    explored: structuredClone(state.explored), armed: [], feedback: "" };
 }
 
 function author(state, role) {
@@ -90,7 +102,11 @@ export function expeditionView(state, role, assisted) {
     count: answer?.type === "order" ? answer.answer.length : 1,
     armed: { you: state.armed.includes(role), partner: state.armed.includes(opposite[role]) },
     meter: radio && node.kind === "tune" ? { position: state.tuned, strength: Math.max(12, 100 - Math.abs(state.incident.frequency - state.tuned) * 21) } : null,
-    result: node.kind === "finish" ? result(state) : null
+    result: node.kind === "finish" ? result(state) : null,
+    checkpoints: node.kind === "finish" ? [...state.checkpoints.keys()].map((id) => ({
+      id, title: state.scenes[id].title, visited: state.explored.get(id)?.size ?? 0,
+      total: state.scenes[id].answer.options.length
+    })) : []
   };
 }
 
@@ -113,6 +129,10 @@ function advance(state, next, outcome) {
   state.armed = [];
   const place = current(state).place;
   if (state.visited.at(-1) !== place) state.visited.push(place);
+  if (current(state).answer?.type === "choice") {
+    const { step, choices, visited, records, seen, archive, evidence, mistakes } = state;
+    state.checkpoints.set(step, structuredClone({ step, choices, visited, records, seen, archive, evidence, mistakes }));
+  }
   return "advance";
 }
 
@@ -168,6 +188,8 @@ export function playExpedition(state, role, payload, radioReady) {
   if (node.answer.type === "choice") {
     const { label, detail } = node.answer.options.find((option) => option.id === value);
     state.choices[node.answer.flag] = value;
+    if (!state.explored.has(state.step)) state.explored.set(state.step, new Set());
+    state.explored.get(state.step).add(value);
     return advance(state, node.exits?.[value] ?? node.next, `${label}. ${detail}`);
   }
   return advance(state, node.next);

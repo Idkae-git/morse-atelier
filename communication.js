@@ -571,7 +571,7 @@ audioSettings.subscribe((values) => {
     $("#audio-unlock").classList.add("hidden");
   }
 });
-$("#sound-enabled").addEventListener("change", () => { if (settings.sound) ensureAudio(); });
+$("#site-audio-enabled").addEventListener("change", () => { if (settings.sound) ensureAudio(); });
 
 const savedTheme = localStorage.getItem("morse-live-theme");
 themeSelect.value = savedTheme === "custom" || Object.hasOwn(stationThemes, savedTheme) ? savedTheme : "atelier";

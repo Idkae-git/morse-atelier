@@ -32,15 +32,6 @@
         <h1>L’île des voix perdues</h1>
       </div>
       <div class="mission-tools">
-        <details class="mission-audio-settings">
-          <summary class="mission-pill">Réglages audio</summary>
-          <div class="mission-audio-controls">
-            <div class="range-control"><label for="mission-tone">Tonalité</label><span><output for="mission-tone" data-audio-value="tone">600</output> Hz</span><input id="mission-tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
-            <div class="range-control"><label for="mission-volume">Volume</label><span><output for="mission-volume" data-audio-value="volume">35</output> %</span><input id="mission-volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
-            <label class="check"><input id="mission-sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
-            <button id="mission-sound" class="mission-pill" type="button">Démarrer le son</button>
-          </div>
-        </details>
         <button id="mission-journal-open" class="mission-pill" type="button" aria-haspopup="dialog" aria-controls="mission-journal" hidden>Carnet</button>
       </div>
     </header>
@@ -59,6 +50,7 @@
         <figure id="mission-scene" class="mission-scene" data-art="coast">
           <div class="mission-art" aria-hidden="true"></div>
           <div class="mission-weather" aria-hidden="true"></div>
+          <div id="mission-hotspots" class="mission-hotspots" role="group" aria-label="Objets dans le décor" hidden></div>
           <div class="mission-beam" aria-hidden="true"></div>
           <figcaption class="mission-scene-caption" aria-live="polite">
             <p id="mission-scene-location" class="mission-kicker">23 h 47 · Au large</p>
@@ -163,12 +155,21 @@
             <h2 id="mission-ending-title">Mission accomplie</h2>
             <p id="mission-summary"></p>
             <p id="mission-ending-stats" class="mission-kicker" hidden></p>
+            <section id="mission-bifurcations" aria-labelledby="mission-bifurcations-title" hidden>
+              <h3 id="mission-bifurcations-title">Reprendre à une bifurcation</h3>
+              <div id="mission-checkpoints"></div>
+            </section>
             <button type="button" class="mission-action" id="mission-restart">Repartir en expédition</button>
           </div>
         </div>
       </section>
     </div>
 
+    <dialog id="mission-object" aria-labelledby="mission-object-title">
+      <form method="dialog"><button class="mission-pill" autofocus>Fermer</button></form>
+      <h2 id="mission-object-title"></h2>
+      <p id="mission-object-text" aria-live="polite"></p>
+    </dialog>
     <dialog id="mission-journal" class="mission-sheet" aria-labelledby="mission-journal-title">
       <div class="mission-sheet-head">
         <h2 id="mission-journal-title">Carnet d’expédition</h2>

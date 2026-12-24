@@ -33,22 +33,6 @@
   letter-spacing:-.06em;
 }
 .mission-tools { display:flex; flex-wrap:wrap; gap:7px; padding-bottom:2px; }
-.mission-audio-settings { margin:0; padding:0; border:0; }
-.mission-audio-settings summary { display:list-item; padding-top:10px; }
-.mission-audio-controls {
-  position:absolute;
-  z-index:8;
-  right:0;
-  top:calc(100% + 6px);
-  width:min(270px,calc(100vw - 24px));
-  padding:13px;
-  border:1px solid var(--line);
-  border-radius:8px;
-  background:#13272b;
-  box-shadow:0 10px 24px #0007;
-}
-.mission-audio-controls input { accent-color:var(--amber); }
-.mission-audio-controls output { color:var(--amber); }
 .mission-pill,.mission-action {
   min-height:40px;
   padding:7px 13px;
@@ -405,4 +389,35 @@
     padding:7px 11px max(8px,env(safe-area-inset-bottom));
     box-shadow:0 -8px 28px #061012a8;
   }
+}
+
+.mission-hotspots { position:absolute; inset:0; z-index:2; pointer-events:none; }
+.mission-hotspot {
+  position:absolute; top:var(--object-y); left:clamp(85px,var(--object-x),calc(100% - 85px));
+  transform:translate(-50%,-50%); pointer-events:auto; display:flex; align-items:center; gap:7px;
+  min-height:42px; max-width:170px; padding:6px 10px; text-align:left; border:1px solid var(--amber);
+  border-radius:20px; background:#0b1e23ef; color:var(--ivory); font:700 12px/1.2 system-ui,sans-serif;
+}
+.mission-hotspot::before {
+  content:""; flex:none; width:8px; height:8px; border-radius:50%;
+  background:var(--amber); box-shadow:0 0 11px #fac986;
+}
+.mission-hotspot[data-read] { border-color:var(--sage); }
+.mission-hotspot[data-read]::before { background:var(--sage); box-shadow:0 0 11px var(--sage); }
+.mission-hotspot:hover { background:#29433e; }
+.mission-scene[data-powered] .mission-art { filter:brightness(1.23) saturate(1.15); }
+@media (prefers-reduced-motion:no-preference) { .mission-art { transition:filter .35s ease; } }
+#mission-object {
+  width:min(440px,calc(100% - 28px)); max-height:80vh; border:1px solid #ad8c5c;
+  border-radius:10px; padding:20px; color:var(--ivory); background:#22251e;
+}
+#mission-object::backdrop { background:#07171bd6; }
+#mission-object form { float:right; margin:0 0 6px 10px; }
+#mission-object h2 { margin:0 0 9px; font:500 27px/1.15 var(--mission-display); }
+#mission-object p { clear:both; line-height:1.55; }
+#mission-bifurcations h3 { margin:0 0 8px; font:500 21px var(--mission-display); }
+#mission-checkpoints { display:grid; gap:6px; }
+#mission-checkpoints button { text-align:left; }
+@media (max-width:760px) {
+  .mission-hotspot { min-height:40px; font-size:11px; }
 }

@@ -145,9 +145,9 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     room.pulses = [];
   }
 
-  function newRun(room) {
+  function newRun(room, checkpoint) {
     if (room.story) {
-      room.expedition = room.story.newExpedition(room.expedition, pickExpeditionCase);
+      room.expedition = checkpoint ?? room.story.newExpedition(room.expedition, pickExpeditionCase);
       room.expeditionHints = {};
     } else {
       const available = MISSION_ROUTES.filter((route) => route.some((coordinate, index) => coordinate !== room.route?.[index]));
@@ -230,10 +230,16 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     }));
     socket.on("mission:leave", () => depart(socket, true));
     socket.on("disconnect", () => depart(socket));
-    socket.on("mission:restart", guarded(() => {
+    socket.on("mission:restart", guarded((payload) => {
       const { room } = joined.get(socket.id) ?? {};
       if (!room?.finished || !room.players.every(({ socket }) => socket)) return;
-      newRun(room);
+      let checkpoint;
+      if (payload?.checkpoint) {
+        if (room.story !== campaign || payload.run !== room.expedition.run) return;
+        checkpoint = campaign.resumeExpedition(room.expedition, payload.checkpoint);
+        if (!checkpoint) return;
+      }
+      newRun(room, checkpoint);
       broadcast(room);
     }));
     socket.on("mission:clear", guarded(() => {

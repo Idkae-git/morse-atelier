@@ -185,7 +185,6 @@
 .race-attempt div { min-width:0; }
 .key-settings { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; margin-top:14px; }
 .key-settings .range-control { flex:1 1 190px; max-width:375px; margin:0; }
-#race-audio-settings .range-control { max-width:375px; margin:9px 0; }
 
 @media (max-width:740px) {
   .race-layout { grid-template-columns:minmax(0,1fr); }
