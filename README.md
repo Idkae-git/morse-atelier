@@ -30,7 +30,9 @@ Le fond réseau est partagé par les quatre pages. Le tag `version-1` conserve l
 
 ### Clé Morse à deux palettes
 
-Branchez la clé passive sur l’entrée jack stéréo 3,5 mm d’un adaptateur USB pour manipulateur CW qui se présente comme un clavier. L’interface [VBand](https://hamradio.solutions/vband/) envoie Ctrl gauche et Ctrl droit. Le site accepte aussi les positions de touches `BracketLeft` et `BracketRight`. Dans **Réglages → Clé Morse USB**, sélectionnez **Tester les contacts** et pressez les deux palettes. Activez ensuite **Activer les deux palettes** et donnez le focus au bouton **KEY** avec Tab. Dans l’Atelier, ouvrez d’abord **Voir → envoyer** ou **Explorer le Morse**. La cadence suit le réglage de la page ou de la partie. Utilisez **Inverser point et trait** si les deux côtés sont inversés.
+Une clé avec interface USB intégrée se branche directement à l’ordinateur. Pour un modèle passif à jack, utilisez un adaptateur USB pour manipulateur CW comme l’interface [VBand](https://hamradio.solutions/vband/).
+
+Dans **Réglages → Clé Morse USB**, sélectionnez **Tester les contacts** et pressez les deux palettes. Si le test indique « clic souris », cochez **La clé envoie des clics souris** et placez le pointeur sur le KEY. Un clic gauche produit un point et un clic droit produit un trait. Si le test indique « clavier », donnez le focus au KEY avec Tab. Le site accepte Ctrl gauche/droit et les positions de touches `BracketLeft`/`BracketRight`. Dans les deux cas, cochez **Activer les deux palettes**. La cadence suit le réglage de la page ou de la partie. Utilisez **Inverser point et trait** si les deux côtés sont inversés.
 
 
 ## Architecture
