@@ -92,6 +92,7 @@ export function bindMailbox(socket, panel, { getAudio, getSettings, onRecording 
     onPress() {
       if (!armed) return;
       down = performance.now();
+      if (!getSettings().sound) return;
       const context = getAudio();
       if (context.state !== "running") context.resume().catch(() => {});
       voice = startKeyTone(context, getSettings());
@@ -128,6 +129,10 @@ export function bindMailbox(socket, panel, { getAudio, getSettings, onRecording 
 
   async function listen(source, value) {
     if (playback?.source === source) return stopPlayback();
+    if (!getSettings().sound) {
+      status.textContent = "Le son est coupé dans les réglages.";
+      return;
+    }
     const decoded = decodeRecording(value);
     if (!decoded) return;
     const active = { source };

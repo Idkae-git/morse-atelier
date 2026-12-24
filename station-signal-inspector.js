@@ -35,6 +35,10 @@ export function createSignalInspector(panel, getAudio, getSettings) {
   }
 
   async function listen(duration) {
+    if (!getSettings().sound) {
+      status.textContent = "Le son est coupé dans les réglages.";
+      return;
+    }
     const pulses = item.silence
       ? [{ at: 0, duration: 70 }, { at: 70 + duration, duration: 70 }]
       : [{ at: 0, duration }];

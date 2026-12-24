@@ -18,7 +18,7 @@
   padding:clamp(16px,3vw,42px) clamp(14px,4vw,62px) 36px;
 }
 .mission-shell [hidden] { display:none !important; }
-.mission-hud { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:10px 24px; }
+.mission-hud { position:relative; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:10px 24px; }
 .mission-kicker {
   margin:0;
   color:var(--amber);
@@ -33,6 +33,22 @@
   letter-spacing:-.06em;
 }
 .mission-tools { display:flex; flex-wrap:wrap; gap:7px; padding-bottom:2px; }
+.mission-audio-settings { margin:0; padding:0; border:0; }
+.mission-audio-settings summary { display:list-item; padding-top:10px; }
+.mission-audio-controls {
+  position:absolute;
+  z-index:8;
+  right:0;
+  top:calc(100% + 6px);
+  width:min(270px,calc(100vw - 24px));
+  padding:13px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:#13272b;
+  box-shadow:0 10px 24px #0007;
+}
+.mission-audio-controls input { accent-color:var(--amber); }
+.mission-audio-controls output { color:var(--amber); }
 .mission-pill,.mission-action {
   min-height:40px;
   padding:7px 13px;

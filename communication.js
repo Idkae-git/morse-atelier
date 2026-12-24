@@ -17,12 +17,11 @@ const state = {
   localVoice: null, remoteVoices: new Map(), audioTimelines: new Map(), pingTimer: null,
   recording: null, lastReception: null, replay: null, privateChannelId: null
 };
+const audioSettings = window.morseAudio;
 const settings = {
   wpm: Number(localStorage.getItem("morse-live-wpm")) || 12,
-  tone: Number(localStorage.getItem("morse-live-tone")) || 600,
-  volume: Number(localStorage.getItem("morse-live-volume") ?? 35),
   jitter: Number(localStorage.getItem("morse-live-jitter")) || 90,
-  sound: localStorage.getItem("morse-live-sound") !== "false"
+  ...audioSettings.settings
 };
 const stationThemes = {
   atelier: "#c7f36b", amber: "#ffc166", blue: "#7dd3fc", violet: "#c4b5fd", mono: "#e5e7eb"
@@ -560,12 +559,19 @@ $("#real-listening").addEventListener("change", (event) => {
 });
 $("#clear-log").addEventListener("click", () => { $("#log-body").replaceChildren(Object.assign(document.createElement("tr"), { id: "empty-log" })); const cell = document.createElement("td"); cell.colSpan = 5; cell.className = "muted"; cell.textContent = "Aucune transmission reçue."; $("#empty-log").append(cell); });
 
-for (const name of ["wpm", "tone", "volume", "jitter"]) {
+for (const name of ["wpm", "jitter"]) {
   const input = $(`#${name}`); input.value = settings[name]; $(`#${name}-value`).textContent = String(settings[name]);
   input.addEventListener("input", () => { settings[name] = Number(input.value); $(`#${name}-value`).textContent = input.value; localStorage.setItem(`morse-live-${name}`, input.value); if (name === "wpm" && state.joined) socket.emit("station:settings", { wpm: settings.wpm }); });
 }
-$("#sound-enabled").checked = settings.sound;
-$("#sound-enabled").addEventListener("change", (event) => { settings.sound = event.target.checked; localStorage.setItem("morse-live-sound", String(settings.sound)); if (!settings.sound) stopAllAudio(); else ensureAudio(); });
+audioSettings.subscribe((values) => {
+  const muted = settings.sound && !values.sound;
+  Object.assign(settings, values);
+  if (muted) {
+    stopAllAudio();
+    $("#audio-unlock").classList.add("hidden");
+  }
+});
+$("#sound-enabled").addEventListener("change", () => { if (settings.sound) ensureAudio(); });
 
 const savedTheme = localStorage.getItem("morse-live-theme");
 themeSelect.value = savedTheme === "custom" || Object.hasOwn(stationThemes, savedTheme) ? savedTheme : "atelier";

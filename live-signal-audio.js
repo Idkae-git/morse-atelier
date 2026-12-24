@@ -30,7 +30,7 @@ export function createSignalPlayer(getAudio, getSettings) {
     }
     if (generation !== current) return false;
     const bus = context.createGain();
-    bus.connect(context.destination);
+    bus.connect(window.morseAudio.output(context));
     const start = context.currentTime + 0.045;
     const settings = getSettings();
     for (const { at, duration } of plan.pulses) {

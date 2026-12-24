@@ -22,6 +22,7 @@ const WEB_FILES = new Map([
   ["/mission-scenes.webp", "mission-scenes.webp"],
   ["/mission-journeys.webp", "mission-journeys.webp"],
   ["/live-key.js", "live-key.js"],
+  ["/audio-settings.js", "audio-settings.js"],
   ["/live-invite.js", "live-invite.js"],
   ["/live-signal-audio.js", "live-signal-audio.js"],
   ["/station-calls.js", "station-calls.js"],

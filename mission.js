@@ -20,7 +20,8 @@ const pathCanvas = $("#mission-path");
 const chapters = [...$("#mission-chapters").children];
 const trace = createMorseTimeline($("#mission-timeline"), "Le signal arrive ici.");
 const routes = $("#mission-markers");
-const settings = { tone: Number(localStorage.getItem("morse-live-tone")) || 600, volume: Number(localStorage.getItem("morse-live-volume") ?? 35) };
+const audioSettings = window.morseAudio;
+const settings = audioSettings.settings;
 
 const places = {
   jetty: { label: "Jetée", x: 27, y: 25 },
@@ -51,7 +52,6 @@ let pulses = [];
 let decoded = "";
 let audio;
 let atmosphere;
-let audioEnabled = false;
 let playback = null;
 let remoteOrigin;
 let remoteVoice;
@@ -85,7 +85,10 @@ for (const [id, place] of Object.entries(places)) {
 }
 
 function getAudio() {
-  audio ??= new AudioContext();
+  if (!audio) {
+    audio = new AudioContext();
+    audio.addEventListener("statechange", renderSound);
+  }
   return audio;
 }
 
@@ -111,7 +114,7 @@ function atmosphereFor(context) {
   depth.gain.value = .34;
   volume.gain.value = 0;
   lfo.connect(depth).connect(swell.gain);
-  sea.connect(filter).connect(swell).connect(volume).connect(context.destination);
+  sea.connect(filter).connect(swell).connect(volume).connect(audioSettings.output(context));
   sea.start();
   lfo.start();
   return { filter, volume };
@@ -124,17 +127,20 @@ function updateAtmosphere() {
   const tuning = step === "tune" && mission?.adventure.meter;
   const volume = tuning ? .055 + .09 * (1 - tuning.strength / 100) : outside ? .22 : .12;
   atmosphere.filter.frequency.setTargetAtTime(tuning ? 1500 : outside ? 900 : 450, audio.currentTime, .14);
-  atmosphere.volume.gain.setTargetAtTime(audioEnabled && !playback && !document.hidden ? volume : 0, audio.currentTime, .16);
+  atmosphere.volume.gain.setTargetAtTime(settings.sound && !playback && !document.hidden ? volume : 0, audio.currentTime, .16);
 }
 
-async function enableSound() {
+function renderSound() {
+  $("#mission-sound").hidden = !settings.sound || audio?.state === "running";
+}
+
+async function unlockSound() {
   try {
     const context = getAudio();
-    await context.resume();
+    if (context.state !== "running") await context.resume();
+    if (!settings.sound) return false;
     atmosphere ??= atmosphereFor(context);
-    audioEnabled = true;
-    $("#mission-sound").setAttribute("aria-pressed", "true");
-    $("#mission-sound").textContent = "Couper le son";
+    renderSound();
     updateAtmosphere();
     return true;
   } catch {
@@ -172,8 +178,13 @@ function renderPlayback() {
 
 async function playSignal(source, plan) {
   if (playback === source) { stopPlayback(); return; }
+  if (!settings.sound) {
+    $(".mission-audio-settings").open = true;
+    showError("Réactivez le son pour écouter le signal.");
+    return;
+  }
   const current = mission;
-  if (!audioEnabled && !await enableSound()) return;
+  if (!await unlockSound()) return;
   if (mission !== current && (mission?.adventure.step !== current?.adventure.step || mission?.adventure.run !== current?.adventure.run)) return;
   playback = source;
   renderPlayback();
@@ -194,7 +205,10 @@ const key = bindMorseKey(keyButton, {
   onPress() {
     stopPlayback();
     sendKey(1);
-    if (audioEnabled && audio?.state === "running") sidetone = startKeyTone(audio, settings);
+    if (settings.sound) {
+      unlockSound();
+      if (audio) sidetone = startKeyTone(audio, settings);
+    }
   },
   onRelease(send) {
     if (send) sendKey(0);
@@ -492,6 +506,7 @@ function render() {
 
 entry.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (settings.sound) unlockSound();
   const callsign = name.value.trim().toUpperCase();
   if (missionId) socket.emit("mission:join", { id: missionId, name: callsign, seat: getSeat() });
   else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked, scenario: "last-signal" });
@@ -506,11 +521,11 @@ $("#mission-journal-open").addEventListener("click", () => journal.showModal());
 $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
 $("#mission-frequency").addEventListener("input", (event) => { act("tune", Number(event.target.value)); renderTuner(); });
-$("#mission-sound").addEventListener("click", async () => {
-  if (!audioEnabled) { await enableSound(); return; }
-  audioEnabled = false;
-  $("#mission-sound").setAttribute("aria-pressed", "false");
-  $("#mission-sound").textContent = "Activer le son";
+$("#mission-sound").addEventListener("click", unlockSound);
+$("#mission-sound-enabled").addEventListener("change", () => { if (settings.sound) unlockSound(); });
+audioSettings.subscribe(() => {
+  renderSound();
+  if (settings.sound) return;
   if (sidetone) stopKeyTone(sidetone);
   if (remoteVoice) stopKeyTone(remoteVoice);
   sidetone = remoteVoice = remoteOrigin = null;
@@ -569,7 +584,7 @@ socket.on("mission:state", (next) => {
   }
   mission = next;
   render();
-  if (rescued && audioEnabled) playSignal("reply", beaconPlan("K", next.wpm));
+  if (rescued && settings.sound && audio?.state === "running") playSignal("reply", beaconPlan("K", next.wpm));
 });
 socket.on("mission:clear", () => clearSignal({ keepSidetone: true }));
 socket.on("mission:recording", (saved) => {
@@ -585,7 +600,7 @@ socket.on("mission:pulse", (pulse) => {
 });
 socket.on("mission:decoded", (message) => { decoded = message; renderSignal(); });
 socket.on("mission:signal:state", (event) => {
-  if (!audioEnabled || audio?.state !== "running") return;
+  if (!settings.sound || audio?.state !== "running") return;
   remoteOrigin ??= { timestamp: event.timestamp, time: audio.currentTime + .095 };
   const at = event.forced ? audio.currentTime : Math.max(audio.currentTime, remoteOrigin.time + (event.timestamp - remoteOrigin.timestamp) / 1000);
   if (event.state === 1) {

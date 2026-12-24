@@ -14,7 +14,8 @@ const mode = $("#race-mode");
 const formatInputs = [...mode.querySelectorAll("input[type=radio]")];
 const channelSelect = $("#channel-select");
 const wpmInput = $("#wpm");
-const soundInput = $("#sound-enabled");
+const audioSettings = window.morseAudio;
+const settings = audioSettings.settings;
 const scoreboard = $("#race-players");
 const startLights = [...$("#race-lights").children];
 const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
@@ -44,20 +45,17 @@ const soloRace = createSoloRace({
   onProgress: renderProgress,
   onReview: showReview
 });
-const tone = Number(localStorage.getItem("morse-live-tone")) || 600;
-const volume = Number(localStorage.getItem("morse-live-volume") ?? 35);
 wpmInput.value = localStorage.getItem("morse-live-wpm") || "12";
 $("#wpm-value").textContent = wpmInput.value;
-soundInput.checked = localStorage.getItem("morse-live-sound") !== "false";
 
 const gameKey = bindMorseKey(keyButton, {
   onPress() {
     if (state.soloMode) soloRace.key(true);
     else sendKey(1);
-    if (!soundInput.checked) return;
+    if (!settings.sound) return;
     state.audio ??= new AudioContext();
     if (state.audio.state === "suspended") state.audio.resume().catch(() => {});
-    state.voice = startKeyTone(state.audio, { tone, volume });
+    state.voice = startKeyTone(state.audio, settings);
   },
   onRelease(send) {
     if (send && state.soloMode) soloRace.key(false);
@@ -369,10 +367,14 @@ function renderProgress(decoded) {
   else resetAttempt();
 }
 
-function resetListening() {
-  const listener = state.listener;
+function stopListeningPlayback(listener) {
   clearTimeout(listener.timer);
   listener.bus?.disconnect();
+  listener.bus = null;
+}
+
+function resetListening() {
+  stopListeningPlayback(state.listener);
   state.listener = {};
   $("#race-listen-play").textContent = "Activer le son du duel";
   $("#race-listen-play").disabled = false;
@@ -383,15 +385,15 @@ function resetListening() {
 }
 
 function playListeningSignal(listener) {
-  if (!listener.signal || listener.bus || state.audio?.state !== "running" || currentRace()?.phase !== "active") return;
+  if (!settings.sound || !listener.signal || listener.bus || state.audio?.state !== "running" || currentRace()?.phase !== "active") return;
   const context = state.audio;
   const start = context.currentTime + 0.035;
   const { pulses, durationMs, wpm } = listener.signal;
   const bus = context.createGain();
-  bus.connect(context.destination);
+  bus.connect(audioSettings.output(context));
   listener.bus = bus;
   for (const { at, duration } of pulses) {
-    const voice = startKeyTone(context, { tone, volume }, start + at / 1000, bus);
+    const voice = startKeyTone(context, settings, start + at / 1000, bus);
     stopKeyTone(voice, start + (at + duration) / 1000);
   }
   $("#race-listen-play").disabled = true;
@@ -409,6 +411,11 @@ function playListeningSignal(listener) {
 }
 
 $("#race-listen-play").addEventListener("click", async () => {
+  if (!settings.sound) {
+    $("#race-audio-settings").open = true;
+    $("#race-listen-status").textContent = "Réactivez le son pour écouter le signal.";
+    return;
+  }
   const listener = state.listener;
   try {
     state.audio ??= new AudioContext();
@@ -640,9 +647,16 @@ wpmInput.addEventListener("input", () => {
   localStorage.setItem("morse-live-wpm", wpmInput.value);
   if (!state.soloMode) sendWpm();
 });
-soundInput.addEventListener("change", () => {
-  localStorage.setItem("morse-live-sound", String(soundInput.checked));
-  if (!soundInput.checked) stopKeyTone(state.voice);
+audioSettings.subscribe(() => {
+  if (settings.sound) return;
+  stopKeyTone(state.voice);
+  state.voice = null;
+  const listener = state.listener;
+  if (!listener.bus) return;
+  stopListeningPlayback(listener);
+  $("#race-listen-play").disabled = false;
+  $("#race-listen-play").textContent = listener.heard ? "Réécouter" : "Écouter le signal";
+  $("#race-listen-status").textContent = "Son coupé.";
 });
 window.addEventListener("pagehide", (event) => {
   if (!event.persisted) {

@@ -94,24 +94,10 @@ export function createKeySender(socket, eventName) {
   };
 }
 
-export function startKeyTone(context, { tone, volume }, startAt = context.currentTime, destination = context.destination) {
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(tone, startAt);
-  gain.gain.setValueAtTime(0, startAt);
-  gain.gain.linearRampToValueAtTime(volume / 100 * 0.35, startAt + 0.008);
-  oscillator.connect(gain).connect(destination);
-  oscillator.start(startAt);
-  return { oscillator, gain, context, stopped: false };
+export function startKeyTone(context, { tone }, startAt, destination) {
+  return window.morseAudio.startTone(context, tone, startAt, destination);
 }
 
 export function stopKeyTone(voice, when) {
-  if (!voice || voice.stopped) return;
-  voice.stopped = true;
-  const now = voice.context.currentTime;
-  const at = Math.max(when ?? now, now);
-  voice.gain.gain.cancelScheduledValues(at);
-  voice.gain.gain.setTargetAtTime(0, at, 0.006);
-  voice.oscillator.stop(at + 0.035);
+  window.morseAudio.stopTone(voice, when);
 }

@@ -32,7 +32,15 @@
         <h1>Le dernier signal</h1>
       </div>
       <div class="mission-tools">
-        <button id="mission-sound" class="mission-pill" type="button" aria-pressed="false">Activer le son</button>
+        <details class="mission-audio-settings">
+          <summary class="mission-pill">Réglages audio</summary>
+          <div class="mission-audio-controls">
+            <div class="range-control"><label for="mission-tone">Tonalité</label><span><output for="mission-tone" data-audio-value="tone">600</output> Hz</span><input id="mission-tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
+            <div class="range-control"><label for="mission-volume">Volume</label><span><output for="mission-volume" data-audio-value="volume">35</output> %</span><input id="mission-volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
+            <label class="check"><input id="mission-sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
+            <button id="mission-sound" class="mission-pill" type="button">Démarrer le son</button>
+          </div>
+        </details>
         <button id="mission-journal-open" class="mission-pill" type="button" aria-haspopup="dialog" aria-controls="mission-journal" hidden>Carnet</button>
       </div>
     </header>
@@ -161,6 +169,7 @@
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="audio-settings.js"></script>
   <script type="module" src="mission.js"></script>
 </body>
 </html>

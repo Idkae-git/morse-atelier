@@ -233,8 +233,17 @@
           </div>
           <div class="option-control">
             <label for="tone-setting">Tonalité</label>
-            <input id="tone-setting" type="range" min="300" max="1000" step="10" value="600">
-            <span class="option-value"><output id="tone-value">600</output> Hz</span>
+            <input id="tone-setting" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone">
+            <span class="option-value"><output id="tone-value" for="tone-setting" data-audio-value="tone">600</output> Hz</span>
+          </div>
+          <div class="option-control">
+            <label for="volume-setting">Volume</label>
+            <input id="volume-setting" type="range" min="0" max="100" value="35" data-audio-setting="volume">
+            <span class="option-value"><output for="volume-setting" data-audio-value="volume">35</output> %</span>
+          </div>
+          <div class="option-control">
+            <label for="sound-setting">Son activé</label>
+            <input id="sound-setting" type="checkbox" checked data-audio-setting="sound">
           </div>
           <div class="option-control">
             <label for="send-delay-setting">Vérification automatique en mode envoi</label>
@@ -1505,6 +1514,7 @@
     VOLUBILITE VOLUMINEUX VOLUPTUEUX VULNERABLE ZOOLOGIQUE
   </script>
 
+  <script src="audio-settings.js"></script>
   <script>
     (() => {
       const MORSE = {
@@ -1546,7 +1556,7 @@
       let audioContext;
       let listenSpeed = 12;
       let sendSpeed = 12;
-      let tone = 600;
+      const audioSettings = window.morseAudio;
       let sendVerifyDelay = 2;
       let minimumTimingPrecision = 70;
       let paddleTimingColorEnabled = true;
@@ -1557,8 +1567,7 @@
       let paddleGap = 0;
       let paddleGapKind = "signal";
       let lastPulseEndedAt = null;
-      let activeOscillator = null;
-      let activeGain = null;
+      let activeVoice = null;
       let timingInterval = null;
       let listenResolved = false;
       let listenTimer = null;
@@ -1739,7 +1748,6 @@
             else if (legacySpeed !== null) listenSpeed = legacySpeed;
             if (Number.isFinite(saved.sendSpeed)) sendSpeed = Math.min(30, Math.max(5, saved.sendSpeed));
             else if (legacySpeed !== null) sendSpeed = legacySpeed;
-            if (Number.isFinite(saved.tone)) tone = Math.min(1000, Math.max(300, saved.tone));
             if (Number.isFinite(saved.sendVerifyDelay)) sendVerifyDelay = Math.min(5, Math.max(0.5, saved.sendVerifyDelay));
             if (Number.isFinite(saved.minimumTimingPrecision)) minimumTimingPrecision = Math.min(90, Math.max(10, saved.minimumTimingPrecision));
             if (typeof saved.paddleTimingColorEnabled === "boolean") paddleTimingColorEnabled = saved.paddleTimingColorEnabled;
@@ -1791,13 +1799,10 @@
         }
         $("#listen-speed-setting").value = String(listenSpeed);
         $("#send-speed-setting").value = String(sendSpeed);
-        $("#tone-setting").value = String(tone);
         $("#listen-speed-value").value = String(listenSpeed);
         $("#listen-speed-value").textContent = String(listenSpeed);
         $("#send-speed-value").value = String(sendSpeed);
         $("#send-speed-value").textContent = String(sendSpeed);
-        $("#tone-value").value = String(tone);
-        $("#tone-value").textContent = String(tone);
         $("#send-delay-setting").value = String(sendVerifyDelay);
         $("#send-delay-value").value = String(sendVerifyDelay);
         $("#send-delay-value").textContent = String(sendVerifyDelay);
@@ -1822,7 +1827,7 @@
       function savePracticeData() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            listenSpeed, sendSpeed, tone, sendVerifyDelay, minimumTimingPrecision, paddleTimingColorEnabled, timingTolerancePercent,
+            listenSpeed, sendSpeed, sendVerifyDelay, minimumTimingPrecision, paddleTimingColorEnabled, timingTolerancePercent,
             repertoireMode, characterCount, customLetters, histories
           }));
         } catch (error) {
@@ -1945,7 +1950,7 @@
       }
 
       async function playMorse(text) {
-        if (!text) return;
+        if (!text || !audioSettings.settings.sound) return;
         const context = getAudioContext();
         if (context.state === "suspended") await context.resume();
         const unit = 1.2 / listenSpeed;
@@ -1954,18 +1959,8 @@
           const code = MORSE[letter];
           for (const mark of code) {
             const duration = mark === "." ? unit : unit * 3;
-            const oscillator = context.createOscillator();
-            const gain = context.createGain();
-            oscillator.type = "sine";
-            oscillator.frequency.value = tone;
-            gain.gain.setValueAtTime(0, time);
-            gain.gain.linearRampToValueAtTime(0.16, time + 0.008);
-            gain.gain.setValueAtTime(0.16, time + duration - 0.008);
-            gain.gain.linearRampToValueAtTime(0, time + duration);
-            oscillator.connect(gain);
-            gain.connect(context.destination);
-            oscillator.start(time);
-            oscillator.stop(time + duration);
+            const voice = audioSettings.startTone(context, audioSettings.settings.tone, time);
+            audioSettings.stopTone(voice, time + duration);
             time += duration + unit;
           }
           time += unit * 2;
@@ -2322,9 +2317,11 @@
           setFeedback("#listen-feedback", "Exact ! Nouveau signal en préparation…", "good");
           updateScores();
           try {
-            const context = getAudioContext();
-            if (context.state === "suspended") {
-              context.resume().catch((error) => setFeedback("#listen-feedback", error.message, "bad"));
+            if (audioSettings.settings.sound) {
+              const context = getAudioContext();
+              if (context.state === "suspended") {
+                context.resume().catch((error) => setFeedback("#listen-feedback", error.message, "bad"));
+              }
             }
           } catch (error) {
             setFeedback("#listen-feedback", error.message, "bad");
@@ -2423,33 +2420,21 @@
       }
 
       async function startSidestone() {
+        if (!audioSettings.settings.sound) return;
         try {
+          const pressedAt = paddleDownAt;
           const context = getAudioContext();
           if (context.state === "suspended") await context.resume();
-          if (paddleDownAt === null) return;
-          activeOscillator = context.createOscillator();
-          activeGain = context.createGain();
-          activeOscillator.type = "sine";
-          activeOscillator.frequency.value = tone;
-          activeGain.gain.setValueAtTime(0, context.currentTime);
-          activeGain.gain.linearRampToValueAtTime(0.13, context.currentTime + 0.008);
-          activeOscillator.connect(activeGain);
-          activeGain.connect(context.destination);
-          activeOscillator.start();
+          if (paddleDownAt !== pressedAt || !audioSettings.settings.sound) return;
+          activeVoice = audioSettings.startTone(context);
         } catch (error) {
           setFeedback(activePaddleMode === "explore" ? "#explore-feedback" : "#send-feedback", error.message, "bad");
         }
       }
 
       function stopSidestone() {
-        if (activeOscillator && activeGain && audioContext) {
-          const now = audioContext.currentTime;
-          activeGain.gain.cancelScheduledValues(now);
-          activeGain.gain.setTargetAtTime(0, now, 0.008);
-          activeOscillator.stop(now + 0.04);
-          activeOscillator = null;
-          activeGain = null;
-        }
+        audioSettings.stopTone(activeVoice);
+        activeVoice = null;
       }
 
       function cancelPaddle(mode = activePaddleMode || "send") {
@@ -2546,12 +2531,6 @@
         $("#send-speed-value").value = String(sendSpeed);
         $("#send-speed-value").textContent = String(sendSpeed);
         updateTimingReference();
-        savePracticeData();
-      });
-      $("#tone-setting").addEventListener("input", (event) => {
-        tone = Number(event.target.value);
-        $("#tone-value").value = String(tone);
-        $("#tone-value").textContent = String(tone);
         savePracticeData();
       });
       $("#send-delay-setting").addEventListener("input", (event) => {
