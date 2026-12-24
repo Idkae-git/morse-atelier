@@ -1,11 +1,12 @@
-export function bindMorseKey(button, { onPress, onRelease, focusedOnly = false }) {
+export function bindMorseKey(button, { onPress, onRelease, focusedOnly = false, getWpm, prepare }) {
   let source = null;
 
   function press(input) {
-    if (source !== null || button.disabled) return;
+    if (source !== null || button.disabled) return false;
     source = input;
     button.classList.add("pressed");
     onPress();
+    return true;
   }
 
   function release(send = true) {
@@ -48,7 +49,15 @@ export function bindMorseKey(button, { onPress, onRelease, focusedOnly = false }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) release();
   });
-  return { release: () => release(), cancel: () => release(false) };
+  const hardware = getWpm && window.morsePhysicalKey?.bind(button, {
+    getWpm, prepare,
+    onPress: () => press("physical"),
+    onRelease: (send) => { if (source === "physical") release(send); }
+  });
+  return {
+    release: () => { hardware?.stop(); release(); },
+    cancel: () => { hardware?.stop(false); release(false); }
+  };
 }
 
 export function bindMobileKeySettings(container) {

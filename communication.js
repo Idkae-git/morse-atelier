@@ -172,6 +172,8 @@ function playRemoteSignal(event) {
 }
 
 const radioKey = bindMorseKey($("#key"), {
+  getWpm: () => settings.wpm,
+  prepare() { if (settings.sound) ensureAudio(); },
   onPress() {
     stopReplay();
     sendKey(1);

@@ -88,6 +88,8 @@ export function bindMailbox(socket, panel, { getAudio, getSettings, onRecording 
   }
 
   const key = bindMorseKey(keyButton, {
+    getWpm: () => recording?.wpm,
+    prepare() { getAudio(); },
     focusedOnly: true,
     onPress() {
       if (!armed) return;

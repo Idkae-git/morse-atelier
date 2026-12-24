@@ -28,6 +28,11 @@ Les exercices **Un mot** mélangent aussi 672 indicatifs radioamateurs d’entra
 
 Le fond réseau est partagé par les quatre pages. Le tag `version-1` conserve le site tel qu’il était avant l’ajout de ce fond et des transitions de navigation.
 
+### Clé Morse à deux palettes
+
+Branchez la clé passive sur l’entrée jack stéréo 3,5 mm d’un adaptateur USB pour manipulateur CW qui se présente comme un clavier. L’interface [VBand](https://hamradio.solutions/vband/) envoie Ctrl gauche et Ctrl droit. Le site accepte aussi les positions de touches `BracketLeft` et `BracketRight`. Dans **Réglages → Clé Morse USB**, sélectionnez **Tester les contacts** et pressez les deux palettes. Activez ensuite **Activer les deux palettes** et donnez le focus au bouton **KEY** avec Tab. Dans l’Atelier, ouvrez d’abord **Voir → envoyer** ou **Explorer le Morse**. La cadence suit le réglage de la page ou de la partie. Utilisez **Inverser point et trait** si les deux côtés sont inversés.
+
+
 ## Architecture
 
 - `index.html` : les trois modes d'entraînement autonomes d'origine ; seul un lien vers la station a été ajouté.

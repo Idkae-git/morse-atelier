@@ -230,6 +230,7 @@ function beaconPlan(text, wpm) {
 }
 
 const key = bindMorseKey(keyButton, {
+  getWpm: () => mission?.wpm,
   onPress() {
     stopPlayback();
     sendKey(1);

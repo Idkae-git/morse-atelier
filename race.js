@@ -50,6 +50,8 @@ localStorage.setItem("morse-race-wpm", wpmInput.value);
 $("#wpm-value").textContent = wpmInput.value;
 
 const gameKey = bindMorseKey(keyButton, {
+  getWpm: () => Number(wpmInput.value),
+  prepare() { if (settings.sound) state.audio ??= new AudioContext(); },
   onPress() {
     if (state.soloMode) soloRace.key(true);
     else sendKey(1);

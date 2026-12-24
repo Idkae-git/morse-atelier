@@ -170,3 +170,9 @@
   .shell.atelier-shell { width:calc(100% - 24px); }
   :is(.race-layout,.mission-layout,.atelier-layout) > .page-console { max-width:none; }
 }
+
+.physical-key-settings { margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+.physical-key-settings summary { color:var(--accent); cursor:pointer; font:700 12px/1.45 system-ui,sans-serif; }
+.physical-key-settings .check { display:flex; align-items:center; gap:7px; margin:9px 0; color:var(--muted); font:600 11px/1.4 system-ui,sans-serif; }
+.physical-key-test { margin-top:5px; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:#111720; color:var(--text); cursor:pointer; }
+.physical-key-status { margin:7px 0 0; color:var(--muted); font:12px/1.45 system-ui,sans-serif; }

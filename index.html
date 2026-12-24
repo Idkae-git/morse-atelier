@@ -1507,6 +1507,7 @@
   </script>
 
   <script src="audio-settings.js"></script>
+  <script src="physical-key.js"></script>
   <script>
     (() => {
       const MORSE = {
@@ -2480,6 +2481,16 @@
       }
       for (const mode of ["send", "explore"]) {
         const button = getPaddleButton(mode);
+        window.morsePhysicalKey?.bind(button, {
+          getWpm: () => sendSpeed,
+          prepare() { if (audioSettings.settings.sound) getAudioContext(); },
+          onPress() {
+            if (paddleDownAt !== null || $("#panel-" + mode).classList.contains("hidden")) return false;
+            startPaddle(mode);
+            return paddleDownAt !== null;
+          },
+          onRelease: finishPaddle
+        });
         button.addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
           event.preventDefault();
