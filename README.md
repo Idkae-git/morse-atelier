@@ -20,7 +20,7 @@ npm start     # serveur sans surveillance des fichiers
 npm test      # tests unitaires et intégration Socket.IO
 ```
 
-L'atelier `index.html` reste utilisable directement depuis le dossier du projet, sans serveur et sans réseau. Les exercices et les historiques utilisent la clé locale `morse-training-v1`. La tonalité, le volume et l’état du son sont partagés entre les quatre pages du site via les clés `morse-live-*`.
+L'atelier `index.html` reste utilisable directement depuis le dossier du projet, sans serveur et sans réseau. Les exercices et les historiques utilisent la clé locale `morse-training-v1`. Chaque page enregistre sa propre tonalité, son volume et l’état du son sous une clé `morse-audio-page-*`.
 
 Le catalogue intégré à l’Atelier contient 12 678 mots français de 2 à 10 lettres. Il conserve les mots d’origine et ajoute les lemmes de [Lexique 3.83](https://openlexicon.fr/datasets-info/Lexique383/README-Lexique.html) de Boris New et Christophe Pallier dont la fréquence atteint 1 occurrence par million dans les livres ou les sous-titres. Les entrées ont été normalisées de A à Z et dédoublonnées. Seul ce catalogue adapté est sous licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr).
 

@@ -218,6 +218,14 @@
         <button class="tab" id="tab-send" type="button" role="tab" aria-selected="false" aria-controls="panel-send">Voir → envoyer</button>
         <button class="tab" id="tab-explore" type="button" role="tab" aria-selected="false" aria-controls="panel-explore">Explorer le Morse</button>
       </div>
+      <details class="page-audio-settings" id="page-audio-settings">
+        <summary>Réglages</summary>
+        <div class="page-audio-controls">
+          <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone" data-audio-value="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
+          <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume" data-audio-value="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
+          <label class="check"><input id="sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
+        </div>
+      </details>
       <details class="options-menu">
         <summary>⚙ Options et historique des erreurs</summary>
         <div class="options-content">

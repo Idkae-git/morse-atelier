@@ -32,6 +32,15 @@
         <h1>L’île des voix perdues</h1>
       </div>
       <div class="mission-tools">
+        <details class="page-audio-settings" id="page-audio-settings">
+          <summary>Réglages</summary>
+          <div class="page-audio-controls">
+            <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone" data-audio-value="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
+            <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume" data-audio-value="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
+            <label class="check"><input id="sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
+            <button id="mission-sound" class="mission-pill" type="button">Démarrer le son</button>
+          </div>
+        </details>
         <button id="mission-journal-open" class="mission-pill" type="button" aria-haspopup="dialog" aria-controls="mission-journal" hidden>Carnet</button>
       </div>
     </header>

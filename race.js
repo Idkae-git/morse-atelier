@@ -412,7 +412,7 @@ function playListeningSignal(listener) {
 
 $("#race-listen-play").addEventListener("click", async () => {
   if (!settings.sound) {
-    $("#site-audio-settings").open = true;
+    $("#page-audio-settings").open = true;
     $("#race-listen-status").textContent = "Réactivez le son pour écouter le signal.";
     return;
   }

@@ -134,27 +134,30 @@
   }
 }
 
-.site-header-inner { position:relative; gap:10px; }
-.site-nav { margin-inline-start:auto; }
-.site-audio-settings { flex:none; margin:0; border:0; padding:0; }
-.site-audio-settings summary {
-  display:block; min-height:40px; padding:11px 9px; border:1px solid var(--line); border-radius:8px;
-  background:#111720; color:var(--text); font:700 12px/1.35 system-ui,sans-serif; cursor:pointer;
+.page-audio-settings {
+  position:relative; margin:0; padding:0; border:0;
 }
-.site-audio-settings summary::-webkit-details-marker { display:none; }
-.site-audio-settings[open] summary { border-color:var(--accent); }
-.site-audio-panel {
-  position:absolute; z-index:12; top:calc(100% + 4px); right:0; width:min(288px,100%);
-  display:grid; gap:7px; padding:14px; color:var(--text); background:#151c25;
-  border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 30px #0008;
+.page-audio-settings summary {
+  width:max-content; max-width:100%; min-height:40px; padding:10px 13px;
+  border:1px solid var(--line); border-radius:8px; background:#151c25;
+  color:var(--text); font:700 13px/1.45 system-ui,sans-serif; cursor:pointer;
 }
-.site-audio-panel label { display:flex; justify-content:space-between; margin:0; color:var(--text); font:600 13px/1.35 system-ui,sans-serif; }
-.site-audio-panel label span { color:var(--accent); }
-.site-audio-panel .site-audio-check { justify-content:flex-start; align-items:center; gap:7px; min-height:30px; }
-.site-audio-panel input[type="range"] { width:100%; min-width:0; margin:0; accent-color:var(--accent); }
-@media (max-width:720px) {
-  .site-header-inner { gap:5px; }
-  .site-nav { flex:1; min-width:0; }
-  .site-nav :is(a,[aria-current="page"]) { font-size:clamp(10px,2.9vw,13px); }
-  .site-audio-settings summary { max-width:76px; padding:5px 7px; min-height:40px; }
+.trainer > .page-audio-settings { margin:12px 16px; }
+.race-page .page-audio-settings { margin-top:12px; }
+.page-audio-controls {
+  width:min(270px,100%); margin-top:7px; padding:14px;
+  border:1px solid var(--line); border-radius:12px; background:#151c25;
+  color:var(--text); font:13px/1.45 system-ui,sans-serif;
+}
+.page-audio-controls .range-control {
+  display:grid; grid-template-columns:1fr auto; gap:5px 8px; margin-bottom:12px;
+}
+.page-audio-controls .range-control label { margin:0; color:var(--muted); font:700 12px/1.45 system-ui,sans-serif; }
+.page-audio-controls .range-control span { color:var(--accent); font-family:ui-monospace,monospace; }
+.page-audio-controls input[type="range"] { grid-column:1/-1; width:100%; margin:0; accent-color:var(--accent); }
+.page-audio-controls .check { display:flex; gap:8px; align-items:center; margin:0; }
+.page-audio-controls button { margin-top:8px; }
+.mission-tools .page-audio-settings { position:static; }
+.mission-tools .page-audio-controls {
+  position:absolute; z-index:8; top:100%; right:0; box-shadow:0 10px 24px #0007;
 }

@@ -203,7 +203,7 @@ function renderPlayback() {
 async function playSignal(source, plan) {
   if (playback === source) { stopPlayback(); return; }
   if (!settings.sound) {
-    $("#site-audio-settings").open = true;
+    $("#page-audio-settings").open = true;
     showError("Réactivez le son pour écouter le signal.");
     return;
   }
@@ -793,7 +793,7 @@ $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
 $("#mission-frequency").addEventListener("input", (event) => { act("tune", Number(event.target.value)); renderTuner(); });
 $("#mission-sound").addEventListener("click", unlockSound);
-$("#site-audio-enabled").addEventListener("change", () => { if (settings.sound) unlockSound(); });
+$("#sound-enabled").addEventListener("change", () => { if (settings.sound) unlockSound(); });
 audioSettings.subscribe(() => {
   renderSound();
   if (settings.sound) return;
