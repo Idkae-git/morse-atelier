@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b171b">
-  <title>Le dernier signal · Mission Morse</title>
+  <title>L’île des voix perdues · Mission Morse</title>
   <link rel="icon" href="mission-island.webp" type="image/webp">
   <link rel="preload" href="mission-scenes.webp" as="image">
   <link rel="stylesheet" href="communication.css">
@@ -29,7 +29,7 @@
     <header class="mission-hud">
       <div>
         <p class="mission-kicker">Mission Morse <span>·</span> Coopération à 2</p>
-        <h1>Le dernier signal</h1>
+        <h1>L’île des voix perdues</h1>
       </div>
       <div class="mission-tools">
         <details class="mission-audio-settings">
@@ -46,7 +46,7 @@
     </header>
 
     <ol id="mission-chapters" class="mission-chapters" aria-label="Chapitres de la mission">
-      <li>Le signal</li><li>Les deux chemins</li><li>Le tunnel</li><li>Le phare</li>
+      <li>L’appel</li><li>Les chemins</li><li>Le relais</li><li>La vérité</li><li>Le secours</li><li>Le phare</li>
     </ol>
 
     <p id="mission-error" class="alert" role="alert" hidden></p>
@@ -58,11 +58,13 @@
         </div>
         <figure id="mission-scene" class="mission-scene" data-art="coast">
           <div class="mission-art" aria-hidden="true"></div>
+          <div class="mission-weather" aria-hidden="true"></div>
           <div class="mission-beam" aria-hidden="true"></div>
           <figcaption class="mission-scene-caption" aria-live="polite">
             <p id="mission-scene-location" class="mission-kicker">23 h 47 · Au large</p>
             <h2 id="mission-scene-title">Le phare vient de s’éteindre.</h2>
-            <p id="mission-scene-text">Dans le brouillard, un bateau attend. Sur la fréquence de secours, trois lettres se répètent.</p>
+            <p id="mission-scene-text">Le ferry Aube a disparu de la veille. Le dernier mot de la gardienne vous renvoie à une fréquence que le port a rayée de ses registres.</p>
+            <button type="button" class="mission-pill" id="mission-scene-return" hidden>Reprendre l’étape</button>
           </figcaption>
         </figure>
         <div id="mission-map" class="mission-map" hidden>
@@ -79,7 +81,7 @@
         <form id="mission-entry" class="mission-station">
           <p class="mission-kicker">Poste de veille</p>
           <h2>Répondre à l’appel</h2>
-          <p>L’un tient la radio. L’autre explore l’île. Ensemble, guidez le bateau jusqu’à la côte.</p>
+          <p>L’un tient la radio. L’autre parcourt l’île. Ensemble, retrouvez l’Aube et découvrez qui a ordonné d’éteindre le phare.</p>
           <label for="mission-name">Votre indicatif</label>
           <input id="mission-name" maxlength="16" minlength="2" autocomplete="nickname" placeholder="Ex. VIGIE" required>
           <label class="mission-check" id="mission-assist-choice"><input type="checkbox" id="mission-assisted" checked><span><strong>Mode guidé</strong><small>Signaux transcrits et Morse à 10 WPM</small></span></label>
@@ -116,6 +118,10 @@
           <div id="mission-game" class="mission-station" hidden>
             <h2 id="mission-objective-title"></h2>
             <p id="mission-objective"></p>
+            <section id="mission-dossier" aria-labelledby="mission-dossier-title" hidden>
+              <h3 id="mission-dossier-title">À examiner</h3>
+              <div id="mission-clauses" aria-live="polite"></div>
+            </section>
 
             <div id="mission-tuner" class="mission-instrument" hidden>
               <div class="mission-tuner-face" aria-hidden="true"><div class="mission-tuner-needle"></div></div>
@@ -130,13 +136,12 @@
                 <button id="mission-beacon-play" type="button" class="mission-pill">Écouter la balise</button>
               </div>
             </div>
-            <div id="mission-actions" hidden></div>
-
             <div id="mission-reception" class="mission-instrument" hidden>
               <p id="mission-listening" role="status"></p>
               <output id="mission-decoded" aria-label="Transcription reçue" hidden></output>
               <button id="mission-replay" class="mission-pill" type="button" disabled>Réécouter</button>
             </div>
+            <div id="mission-actions" hidden></div>
             <div id="mission-trace" hidden>
               <div class="timeline" id="mission-timeline" aria-label="Impulsions Morse en direct"></div>
             </div>
@@ -155,8 +160,9 @@
           </div>
           <div id="mission-result" class="mission-station" hidden>
             <p class="mission-kicker">Bateau à l’abri</p>
-            <h2>Mission accomplie</h2>
+            <h2 id="mission-ending-title">Mission accomplie</h2>
             <p id="mission-summary"></p>
+            <p id="mission-ending-stats" class="mission-kicker" hidden></p>
             <button type="button" class="mission-action" id="mission-restart">Repartir en expédition</button>
           </div>
         </div>
@@ -170,6 +176,10 @@
       </div>
       <p id="mission-journal-empty">Les traces de votre expédition s’inscriront ici.</p>
       <ol id="mission-records"></ol>
+      <details id="mission-archive" hidden>
+        <summary>Documents de votre poste</summary>
+        <ol id="mission-archive-list"></ol>
+      </details>
       <details>
         <summary>Alphabet Morse</summary>
         <dl id="mission-alphabet"></dl>

@@ -3,7 +3,8 @@ import { performance } from "node:perf_hooks";
 import { ProtocolError, validateJoin } from "./protocol.js";
 import { TransmissionSession } from "./transmission-session.js";
 import { buildMissionRoute, MISSION_ROUTES } from "./mission-route.js";
-import { newExpedition, expeditionOperator, expeditionView, expeditionMessage, expeditionHint, playExpedition } from "./mission-expedition.js";
+import * as lastSignal from "./mission-expedition.js";
+import * as campaign from "./mission-campaign.js";
 
 const MAP_ROWS = ["A", "B", "C", "D", "E", "F"];
 const ROOM_TTL = 30 * 60 * 1000;
@@ -41,10 +42,10 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     return Math.max(0, Math.round(room.elapsed + (room.since === null ? 0 : performance.now() - room.since)));
   }
 
-  function operator(room) { return room.players[room.expedition ? expeditionOperator(room.expedition) : room.found.length % 2]; }
+  function operator(room) { return room.players[room.story ? room.story.expeditionOperator(room.expedition) : room.found.length % 2]; }
   function currentStage(room) { return room.plan.stages[room.found.length]; }
   function currentLeg(room) { return currentStage(room)?.legs[room.leg]; }
-  function currentMessage(room) { return room.expedition ? expeditionMessage(room.expedition) : currentLeg(room)?.message; }
+  function currentMessage(room) { return room.story ? room.story.expeditionMessage(room.expedition) : currentLeg(room)?.message; }
 
   function broadcast(room) {
     if (room.expedition) {
@@ -54,7 +55,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
           phase: phase(room), role, player: index, assisted: room.assisted, wpm: room.wpm,
           players: room.players.map(({ name, socket }) => ({ name, online: Boolean(socket) })),
           elapsedMs: elapsed(room), radioReady: room.radioReady, hint: room.expeditionHints[role] ?? "",
-          errors: room.expedition.mistakes, adventure: expeditionView(room.expedition, role, room.assisted)
+          errors: room.expedition.mistakes, adventure: room.story.expeditionView(room.expedition, role, room.assisted)
         });
       }
       return;
@@ -145,8 +146,8 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
   }
 
   function newRun(room) {
-    if (room.scenario === "last-signal") {
-      room.expedition = newExpedition(room.expedition, pickExpeditionCase);
+    if (room.story) {
+      room.expedition = room.story.newExpedition(room.expedition, pickExpeditionCase);
       room.expeditionHints = {};
     } else {
       const available = MISSION_ROUTES.filter((route) => route.some((coordinate, index) => coordinate !== room.route?.[index]));
@@ -188,7 +189,8 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       const assisted = payload?.assisted !== false;
       const wpm = assisted ? 10 : 12;
       const player = newPlayer(payload?.name, wpm);
-      const room = { id: randomUUID(), code: newCode(), players: [player], assisted, wpm, scenario: payload?.scenario };
+      const story = payload?.scenario === "island-voices" ? campaign : payload?.scenario === "last-signal" ? lastSignal : null;
+      const room = { id: randomUUID(), code: newCode(), players: [player], assisted, wpm, story };
       newRun(room);
       rooms.set(room.id, room);
       roomsByCode.set(room.code, room);
@@ -247,7 +249,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       if (room.expedition) {
         const role = operator(room) === player ? "radio" : "navigation";
         if (room.expeditionHints[role]) return;
-        room.expeditionHints[role] = expeditionHint(room.expedition, role);
+        room.expeditionHints[role] = room.story.expeditionHint(room.expedition, role);
         broadcast(room);
         return;
       }
@@ -260,7 +262,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       const { room, player } = joined.get(socket.id) ?? {};
       if (!room?.expedition || phase(room) !== "active") return;
       const role = operator(room) === player ? "radio" : "navigation";
-      const result = playExpedition(room.expedition, role, payload, room.radioReady);
+      const result = room.story.playExpedition(room.expedition, role, payload, room.radioReady);
       if (!result) return;
       if (result === "advance") {
         endSignal(room, "expedition_scene");
@@ -313,7 +315,8 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       if (event.state === 0) return;
       const attempt = new TransmissionSession({
         station: player.station, channelId: room.id,
-        config: { ...config, idleMs: 20000, maxTransmissionMs: 65000, maxPulses: 120 },
+        config: { ...config, idleMs: room.story === campaign ? 30000 : 20000,
+          maxTransmissionMs: room.story === campaign ? 100000 : 65000, maxPulses: 120 },
         emitOthers: (name, data) => partner.socket?.emit(`mission:${name}`, data),
         emitRoom: (name, data) => {
           if (room.transmission !== attempt) return;

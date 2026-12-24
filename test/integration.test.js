@@ -232,6 +232,39 @@ test("a mission can be joined by its short code without taking a reserved seat",
   assert.match((await expired).message, /Aucune expédition/);
 });
 
+test("the campaign links the received call to a private document and the correct location", async (t) => {
+  const { connect } = await setup(t, { pickExpeditionCase: (cases) => cases[0], maxEventsPerSecond: 1000 });
+  const radio = await connect("VIGIE");
+  const navigator = await connect("CAP");
+  const created = once(radio.client, "mission:joined");
+  radio.client.emit("mission:create", { scenario: "island-voices", name: "VIGIE" });
+  const { code } = await created;
+  const tuning = waitFor(radio.client, "mission:state", (state) => state.phase === "active");
+  navigator.client.emit("mission:join", { code, name: "CAP" });
+  const { adventure: { run } } = await tuning;
+  const act = (station, step, action, value) => station.client.emit("mission:act", { run, step, action, value });
+  const beacon = waitFor(radio.client, "mission:state", (state) => state.adventure.step === "call");
+  const terrain = waitFor(navigator.client, "mission:state", (state) => state.adventure.step === "call");
+  act(radio, "tune", "tune", 4);
+  const radioView = (await beacon).adventure;
+  const navView = (await terrain).adventure;
+  assert.equal(radioView.beacon, null);
+  assert.equal(navView.beacon, null);
+  const navRead = waitFor(navigator.client, "mission:state", (state) => state.adventure.clauses[0].text);
+  act(navigator, "call", "inspect", navView.clauses[0].id);
+  assert.match((await navRead).adventure.clauses[0].text, /AUBE nº 17/);
+  const unlocked = waitFor(radio.client, "mission:state", (state) => state.adventure.beacon === "AUBE 17");
+  act(radio, "call", "inspect", radioView.clauses[0].id);
+  await unlocked;
+  act(navigator, "call", "solve", "watch");
+  const received = waitFor(navigator.client, "mission:state", (state) => state.radioReady);
+  transmitMission(radio, "AUBE 17", 120);
+  assert.equal((await received).adventure.step, "call");
+  const next = waitFor(navigator.client, "mission:state", (state) => state.adventure.step === "tide");
+  act(navigator, "call", "solve", "watch");
+  assert.equal((await next).adventure.records.at(-1).title, "Les arrivées de la nuit");
+});
+
 for (const route of ["cove", "rail"]) {
   test(`the Last Signal stays in sync at both posts along the ${route} route`, async (t) => {
     const assisted = route === "cove";

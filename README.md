@@ -97,7 +97,7 @@ Les contrôles Socket.IO du jeu sont `race:join`, `race:leave`, `race:start` ave
 
 ### Jeu de piste, appels et messages
 
-Dans **Mission**, l’hôte partage son lien ou communique le code à six caractères. L’autre joueur peut le saisir depuis **Rejoindre avec un code**. La radio isole une balise et relaie son indicatif au KEY. L’autre joueur explore la carte, choisit la crique ou la voie ferrée et actionne les mécanismes avec les instructions reçues en Morse. Les rôles s’inversent au relais du phare. Le carnet conserve le chemin parcouru et les découvertes. Le mode guidé affiche les transcriptions à 10 WPM et le mode libre se joue à 12 WPM. Le son s’active en haut de la page. La mission se met en pause lors d’une déconnexion.
+Dans **Mission**, l’hôte ouvre la campagne coopérative **L’île des voix perdues** et partage le lien ou le code à six caractères. L’autre joueur peut le saisir depuis **Rejoindre avec un code**. La radio relaie la balise et les données de son poste au KEY. Le navigateur examine les pièces sur le terrain et interprète les messages pour ouvrir des passages, régler des instruments et organiser le sauvetage. Les deux joueurs échangent leurs rôles au relais. Les chemins choisis et les preuves recueillies influencent l’épilogue. Le carnet conserve les avancées et les documents consultés. Le mode guidé affiche les transcriptions à 10 WPM et le mode libre se joue à 12 WPM. La mission se met en pause lors d’une déconnexion.
 
 Dans **Station**, les boutons **Appeler** et **Demander la parole** sont liés au canal actif. Sélectionnez une impulsion ou un silence dans le RX pour voir la mesure et l’écouter à demi-vitesse.
 

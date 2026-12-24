@@ -2,6 +2,7 @@ import { bindMorseKey, createKeySender, startKeyTone, stopKeyTone } from "./live
 import { createMorseTimeline } from "./live-timeline.js";
 import { createSignalPlayer, pulsePlan } from "./live-signal-audio.js";
 import { MORSE } from "./morse-alphabet.js";
+import { CAMPAIGN_PLACES } from "./mission-places.js";
 
 const $ = (selector) => document.querySelector(selector);
 const socket = window.io();
@@ -24,7 +25,7 @@ const routes = $("#mission-markers");
 const audioSettings = window.morseAudio;
 const settings = audioSettings.settings;
 
-const places = {
+const oldPlaces = {
   jetty: { label: "Jetée", x: 27, y: 25 },
   warehouse: { label: "Hangar", x: 63, y: 28 },
   watch: { label: "Maison de garde", x: 44, y: 41 },
@@ -32,6 +33,10 @@ const places = {
   rail: { label: "Voie ferrée", x: 75, y: 49 },
   tunnel: { label: "Tunnel", x: 55, y: 65 },
   lighthouse: { label: "Phare", x: 64, y: 84 }
+};
+const places = {
+  ...oldPlaces,
+  ...Object.fromEntries(Object.entries(CAMPAIGN_PLACES).map(([id, [label, x, y, art]]) => [id, { label, x, y, art }]))
 };
 const pinButtons = new Map();
 const scenes = {
@@ -49,6 +54,7 @@ let missionId = invitedMission();
 let mission = null;
 let joinByCode = false;
 let view = "scene";
+let preview = null;
 let selection = "";
 let clockTimer;
 let pulses = [];
@@ -65,7 +71,7 @@ name.value = localStorage.getItem("morse-live-callsign") || "";
 
 const readable = (pattern) => pattern.replaceAll(".", "·").replaceAll("-", "━");
 function morseMarks(text) {
-  return [...text].map((letter) => readable(MORSE[letter])).join(" / ");
+  return text.split(" ").map((word) => [...word].map((letter) => readable(MORSE[letter])).join(" / ")).join(" // ");
 }
 
 for (const [letter, pattern] of Object.entries(MORSE)) {
@@ -79,10 +85,21 @@ for (const [id, place] of Object.entries(places)) {
   const pin = document.createElement("button");
   pin.className = "mission-pin";
   pin.type = "button";
-  pin.textContent = place.label;
+  const label = document.createElement("span");
+  label.textContent = place.label;
+  pin.append(label);
+  pin.setAttribute("aria-label", place.label);
+  pin.title = place.label;
   pin.style.setProperty("--pin-x", `${place.x}%`);
   pin.style.setProperty("--pin-y", `${place.y}%`);
-  pin.addEventListener("click", () => selectOption(id));
+  pin.addEventListener("click", () => {
+    const state = mission?.adventure;
+    if (state?.markers.includes(id)) selectOption(id);
+    if (state?.campaign) {
+      preview = id;
+      setView("scene");
+    }
+  });
   pinButtons.set(id, pin);
   routes.append(pin);
 }
@@ -126,7 +143,8 @@ function atmosphereFor(context) {
 function updateAtmosphere() {
   if (!atmosphere || !audio) return;
   const step = mission?.adventure.step;
-  const outside = !step || ["route", "rescued"].includes(step);
+  const art = stageImage.dataset.art;
+  const outside = !step || ["coast", "ridge", "cove", "quay", "rescue"].includes(art);
   const tuning = step === "tune" && mission?.adventure.meter;
   const volume = tuning ? .055 + .09 * (1 - tuning.strength / 100) : outside ? .22 : .12;
   atmosphere.filter.frequency.setTargetAtTime(tuning ? 1500 : outside ? 900 : 450, audio.currentTime, .14);
@@ -197,10 +215,10 @@ async function playSignal(source, plan) {
 
 function beaconPlan(text, wpm) {
   const unit = 1200 / wpm;
-  const marks = [...text].flatMap((character, index) => [...MORSE[character]].map((mark, markIndex) => ({
+  const marks = text.split(" ").flatMap((word, wordIndex) => [...word].flatMap((character, letterIndex) => [...MORSE[character]].map((mark, markIndex) => ({
     duration: unit * (mark === "-" ? 3 : 1),
-    gapBefore: { duration: unit * (markIndex ? 1 : index ? 3 : 0) }
-  })));
+    gapBefore: { duration: unit * (markIndex ? 1 : letterIndex ? 3 : wordIndex ? 7 : 0) }
+  }))));
   return pulsePlan(marks);
 }
 
@@ -259,6 +277,7 @@ function resetEntry(message) {
   codeInput.value = "";
   selection = "";
   view = "scene";
+  preview = null;
   journal.close();
   clearSignal();
   renderEntry();
@@ -267,16 +286,29 @@ function resetEntry(message) {
 }
 function setView(next) {
   view = next;
+  if (next === "map") preview = null;
   renderStage();
 }
 function renderStage() {
   const adventure = mission?.adventure;
   const option = adventure?.step === "call" && adventure.options.find(({ id }) => id === selection);
-  let scene = ["coast", "23 h 47 · Au large", "Le phare vient de s’éteindre.", "Dans le brouillard, un bateau attend. Sur la fréquence de secours, trois lettres se répètent."];
+  let scene = ["coast", "23 h 47 · Au large", "Le phare vient de s’éteindre.", "Le ferry Aube a disparu de la veille. Le dernier mot de la gardienne vous renvoie à une fréquence que le port a rayée de ses registres."];
   if (mission?.phase !== "waiting" && adventure) {
-    scene = scenes[adventure.step];
-    if (adventure.step === "branch") scene = [adventure.route, adventure.routeTitle, adventure.route === "cove" ? "Une batterie sous le plancher" : "Une ligne dans la nuit", adventure.scene];
-    if (option) scene = ["plaque", "Plaque d’identification", option.label, `Indicatif gravé dans le métal · ${option.plaque}`];
+    if (adventure.campaign) {
+      const { art, location, title, text } = adventure.sceneCard;
+      scene = [art, location, title, text];
+      if (preview) {
+        const place = places[preview];
+        const choice = adventure.options.find(({ id }) => id === preview);
+        const record = adventure.records.findLast(({ place }) => place === preview);
+        const description = choice?.detail || record?.detail || (preview === adventure.focus ? text : "Comparez cet accès avec les entrées de votre dossier.");
+        scene = [place.art, "Repère sur la carte", place.label, description];
+      }
+    } else {
+      scene = scenes[adventure.step];
+      if (adventure.step === "branch") scene = [adventure.route, adventure.routeTitle, adventure.route === "cove" ? "Une batterie sous le plancher" : "Une ligne dans la nuit", adventure.scene];
+      if (option) scene = ["plaque", "Plaque d’identification", option.label, `Indicatif gravé dans le métal · ${option.plaque}`];
+    }
   }
   if (stageImage.dataset.art !== scene[0]) {
     stageImage.dataset.art = scene[0];
@@ -294,6 +326,8 @@ function renderStage() {
   $("#mission-map").hidden = view !== "map";
   $("#mission-view-scene").setAttribute("aria-pressed", String(view === "scene"));
   $("#mission-view-map").setAttribute("aria-pressed", String(view === "map"));
+  $("#mission-scene-return").hidden = !preview;
+  $("#mission-objective-title").hidden = Boolean(adventure?.campaign && view === "scene" && !preview);
   drawPath();
 }
 
@@ -324,24 +358,44 @@ new ResizeObserver(() => document.body.style.setProperty("--mission-key-height",
 function renderMap() {
   const adventure = mission?.adventure;
   const routeChoice = adventure?.step === "route";
+  const visible = adventure?.visiblePlaces ?? Object.keys(oldPlaces);
   for (const [id, pin] of pinButtons) {
-    pin.disabled = mission?.phase !== "active" || !(routeChoice || mission.radioReady) || !adventure.markers.includes(id);
-    pin.toggleAttribute("data-visited", Boolean(adventure?.visited.includes(id)));
-    pin.toggleAttribute("data-current", Boolean(adventure?.focus === id && mission.phase !== "waiting"));
+    const active = mission?.phase === "active";
+    const visited = Boolean(adventure?.visited.includes(id));
+    const current = Boolean(adventure?.focus === id && mission.phase !== "waiting");
+    const goal = active && adventure.markers.includes(id);
+    pin.hidden = !visible.includes(id);
+    pin.disabled = adventure?.campaign ? !(visited || current || goal) : !goal || !(routeChoice || mission.radioReady);
+    pin.toggleAttribute("data-visited", visited);
+    pin.toggleAttribute("data-current", current);
+    pin.toggleAttribute("data-option", goal);
+    pin.toggleAttribute("data-trail", Boolean(adventure?.campaign && visited && !current && !goal));
   }
-  $("#mission-map-note").textContent = routeChoice ? "Le pont est coupé. La crique et la voie ferrée restent accessibles."
-    : adventure?.visited.length ? adventure.visited.map((id) => places[id].label).join(" → ")
-    : "La côte de l’île, de la jetée jusqu’au phare.";
+  $("#mission-map-note").textContent = adventure?.campaign ? "Consultez les lieux accessibles et les traces du chemin parcouru."
+    : routeChoice ? "Le pont est coupé. La crique et la voie ferrée restent accessibles."
+      : adventure?.visited.length ? adventure.visited.map((id) => places[id].label).join(" → ")
+        : "La côte de l’île, de la jetée jusqu’au phare.";
 }
 
 function renderJournal() {
   const records = mission?.adventure.records ?? [];
+  const archive = mission?.adventure.archive ?? [];
   $("#mission-journal-empty").hidden = Boolean(records.length);
   $("#mission-records").replaceChildren(...records.map(({ title, detail }) => {
     const item = document.createElement("li");
     const label = document.createElement("strong");
     const text = document.createElement("p");
     label.textContent = title;
+    text.textContent = detail;
+    item.append(label, text);
+    return item;
+  }));
+  $("#mission-archive").hidden = !archive.length;
+  $("#mission-archive-list").replaceChildren(...archive.map(({ title, detail, place, proof }) => {
+    const item = document.createElement("li");
+    const label = document.createElement("strong");
+    const text = document.createElement("p");
+    label.textContent = `${place} · ${title}${proof ? " · preuve" : ""}`;
     text.textContent = detail;
     item.append(label, text);
     return item;
@@ -357,11 +411,15 @@ function act(action, value) {
 function selectOption(id) {
   const state = mission?.adventure;
   if (!state?.options.some((option) => option.id === id)) return;
-  if (state.count > 1) {
+  if (state.campaign && state.control?.type === "order") {
+    const order = Array.isArray(selection) ? selection : [];
+    if (order.length >= state.count) return;
+    selection = [...order, id];
+  } else if (state.count > 1) {
     if (selection.length >= state.count) return;
     selection += id;
   } else selection = id;
-  if (state.step === "call") setView("scene");
+  if (!state.campaign && state.step === "call") setView("scene");
   renderActions();
 }
 
@@ -370,12 +428,126 @@ function actionButton(label, type, callback) {
   button.type = "button";
   button.className = type;
   button.textContent = label;
-  button.addEventListener("click", callback);
+  if (callback) button.addEventListener("click", callback);
   return button;
+}
+
+function renderDossier(state) {
+  const clauses = $("#mission-clauses");
+  const savedFocus = clauses.contains(document.activeElement) ? document.activeElement.dataset.document : null;
+  const documents = state.clauses ?? [];
+  const contents = JSON.stringify(documents);
+  if (clauses.dataset.contents === contents) return;
+  clauses.dataset.contents = contents;
+  $("#mission-dossier").hidden = !documents.length;
+  clauses.replaceChildren(...documents.map((documentItem) => {
+    const article = document.createElement("article");
+    article.className = "mission-document";
+    if (documentItem.text === null) {
+      const open = actionButton(documentItem.title, "mission-pill", () => act("inspect", documentItem.id));
+      open.dataset.document = documentItem.id;
+      article.append(open);
+    } else {
+      const title = document.createElement("h4");
+      const text = document.createElement("p");
+      title.textContent = documentItem.proof ? `${documentItem.title} · preuve trouvée` : documentItem.title;
+      text.textContent = documentItem.text;
+      article.dataset.open = "";
+      article.append(title, text);
+    }
+    return article;
+  }));
+  if (savedFocus) [...clauses.querySelectorAll("[data-document]")].find((item) => item.dataset.document === savedFocus)?.focus({ preventScroll: true });
+}
+
+function renderCampaignActions(state) {
+  const control = state.control;
+  actionPanel.hidden = mission.phase !== "active" || !control ||
+    (control.type !== "sync" && (!control.ready || (state.expectsSignal && !mission.radioReady)));
+  if (actionPanel.hidden) return;
+  const focused = actionPanel.contains(document.activeElement) ? document.activeElement.dataset.control : null;
+  const type = control.type;
+  if (type === "sync") {
+    const button = actionButton(state.armed.you ? "Votre poste est prêt" : control.label, "mission-action", () => act("arm"));
+    button.dataset.control = "arm";
+    button.disabled = state.armed.you;
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = state.armed.partner ? "Votre partenaire est prêt." : "En attente de l’autre poste.";
+    actionPanel.replaceChildren(button, status);
+  } else {
+    const order = Array.isArray(selection) ? selection : [];
+    const confirm = actionButton(control.label, "mission-action", type === "dial" ? null : () => act("solve", selection));
+    confirm.dataset.control = "confirm";
+    if (type === "dial") {
+      const form = document.createElement("form");
+      const label = document.createElement("label");
+      const field = document.createElement("input");
+      label.textContent = control.label;
+      field.id = "mission-dial-answer";
+      label.htmlFor = field.id;
+      field.inputMode = "numeric";
+      field.autocomplete = "off";
+      field.maxLength = 4;
+      field.pattern = "[0-9]{1,4}";
+      field.required = true;
+      field.value = selection;
+      field.dataset.control = "dial";
+      field.addEventListener("input", () => { selection = field.value; });
+      form.className = "mission-answer-dial";
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        act("solve", selection);
+      });
+      confirm.type = "submit";
+      confirm.textContent = "Valider";
+      form.append(label, field, confirm);
+      actionPanel.replaceChildren(form);
+    } else {
+      const list = document.createElement("div");
+      list.className = "mission-choices mission-campaign-options";
+      for (const option of state.options) {
+        const button = actionButton(option.label, "mission-option", () => selectOption(option.id));
+        button.dataset.control = option.id;
+        if (type !== "order") button.setAttribute("aria-pressed", String(selection === option.id));
+        if (option.detail) {
+          const description = document.createElement("small");
+          description.textContent = option.detail;
+          button.append(description);
+        }
+        list.append(button);
+      }
+      actionPanel.replaceChildren(list);
+      if (type === "order") {
+        const ordered = document.createElement("ol");
+        ordered.className = "mission-order";
+        ordered.setAttribute("aria-label", "Ordre choisi");
+        for (let index = 0; index < state.count; index++) {
+          const slot = document.createElement("li");
+          slot.textContent = state.options.find(({ id }) => id === order[index])?.label ?? "À choisir";
+          ordered.append(slot);
+        }
+        const clear = actionButton("Reprendre l’ordre", "mission-pill", () => { selection = ""; renderActions(); });
+        clear.dataset.control = "clear";
+        actionPanel.append(ordered, clear);
+      }
+      confirm.disabled = type === "order" ? order.length !== state.count : !selection;
+      actionPanel.append(confirm);
+    }
+    if (state.feedback) {
+      const feedback = document.createElement("p");
+      feedback.className = "mission-feedback";
+      feedback.setAttribute("role", "status");
+      feedback.textContent = state.feedback;
+      actionPanel.append(feedback);
+    }
+  }
+  if (focused) [...actionPanel.querySelectorAll("[data-control]")].find((item) => item.dataset.control === focused && !item.disabled)?.focus({ preventScroll: true });
 }
 
 function renderActions() {
   const state = mission?.adventure;
+  if (state?.campaign) { renderCampaignActions(state); return; }
   const ignition = state?.step === "ignite";
   const choosing = state?.options.length && (state.step === "route" || mission.radioReady);
   actionPanel.hidden = mission?.phase !== "active" || !(ignition || choosing);
@@ -445,7 +617,7 @@ function renderSignal() {
   const progress = $("#mission-send-progress");
   if (!decoded || !radio) progress.textContent = "";
   else if (mission.radioReady) progress.textContent = "Signal transmis";
-  else if (state.message && !state.message.startsWith(decoded)) progress.textContent = "La lecture diverge. Vous pouvez effacer l’envoi.";
+  else if (state.message && !state.message.replaceAll(" ", "").startsWith(decoded.replaceAll(" ", ""))) progress.textContent = "La lecture diverge. Vous pouvez effacer l’envoi.";
   else progress.textContent = decoded;
   renderPlayback();
 }
@@ -467,8 +639,8 @@ function render() {
   const active = mission?.phase === "active";
   const radio = mission?.role === "radio";
   const state = mission?.adventure;
-  const sending = Boolean(active && radio && (state.message || state.beacon) && !mission.radioReady);
-  const receiving = Boolean(active && !radio && ["call", "branch", "tunnel", "lantern"].includes(state.step));
+  const sending = Boolean(active && radio && (state.message || state.beacon || state.compose) && !mission.radioReady);
+  const receiving = Boolean(active && !radio && (state.campaign ? state.expectsSignal : ["call", "branch", "tunnel", "lantern"].includes(state.step)));
   if (!sending) key.cancel();
   keyButton.disabled = !sending;
   dock.hidden = !sending;
@@ -503,11 +675,16 @@ function render() {
   $("#mission-role").textContent = mission.phase === "finished" ? "Liaison rétablie" : radio ? "Radio" : "Navigation";
   $("#mission-team").textContent = mission.players.map(({ name, online }) => name + (online ? "" : " (hors ligne)")).join(" · ");
   $("#mission-restart").disabled = mission.players.some(({ online }) => !online);
-  $("#mission-summary").textContent = state.routeTitle ? `${state.routeTitle} vous a menés au phare. L’équipage est en sécurité.` : "";
+  $("#mission-ending-title").textContent = state.result?.title ?? "Mission accomplie";
+  $("#mission-summary").textContent = state.result?.detail ?? (state.routeTitle ? `${state.routeTitle} vous a menés au phare. L’équipage est en sécurité.` : "");
+  const stats = $("#mission-ending-stats");
+  stats.hidden = !state.result;
+  stats.textContent = state.result ? `${new Set(state.visited).size} lieux visités · ${state.result.evidence} ${state.result.evidence === 1 ? "preuve" : "preuves"}` : "";
   if (!active) return;
 
   $("#mission-objective-title").textContent = state.title;
   $("#mission-objective").textContent = state.instructions;
+  renderDossier(state);
   $("#mission-hint").disabled = Boolean(mission.hint);
   $("#mission-hint-text").textContent = mission.hint;
   $("#mission-beacon").hidden = !state.beacon;
@@ -516,7 +693,7 @@ function render() {
   $("#mission-listening").textContent = mission.radioReady ? "Message reçu" : "Écoute de la fréquence…";
   $("#mission-decoded").hidden = !receiving || !mission.assisted;
   $("#mission-trace").hidden = !(sending || receiving);
-  $("#mission-message").value = state.message || "Relayer la balise";
+  $("#mission-message").value = state.message || (state.compose ? "Composer le message du dossier" : "Relayer la balise");
   renderTuner();
   renderActions();
   renderSignal();
@@ -528,7 +705,7 @@ entry.addEventListener("submit", (event) => {
   const callsign = name.value.trim().toUpperCase();
   if (missionId) socket.emit("mission:join", { id: missionId, name: callsign, seat: getSeat() });
   else if (joinByCode) socket.emit("mission:join", { code: codeInput.value, name: callsign });
-  else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked, scenario: "last-signal" });
+  else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked, scenario: "island-voices" });
   showError("");
 });
 $("#mission-join-code").addEventListener("click", () => {
@@ -542,6 +719,7 @@ $("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave
 $("#mission-restart").addEventListener("click", () => socket.emit("mission:restart"));
 $("#mission-view-scene").addEventListener("click", () => setView("scene"));
 $("#mission-view-map").addEventListener("click", () => setView("map"));
+$("#mission-scene-return").addEventListener("click", () => { preview = null; setView("scene"); });
 $("#mission-journal-open").addEventListener("click", () => journal.showModal());
 $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
@@ -619,7 +797,9 @@ socket.on("mission:state", (next) => {
   if (changed || wrong) selection = "";
   if (changed || reenter) {
     $("#mission-tuner").hidden = true;
-    view = next.role === "navigation" && ["tune", "call", "route"].includes(next.adventure.step) && next.phase === "active" ? "map" : "scene";
+    preview = null;
+    const mapStage = next.adventure.campaign ? next.adventure.markers.length > 0 : ["tune", "call", "route"].includes(next.adventure.step);
+    view = next.role === "navigation" && mapStage && next.phase === "active" ? "map" : "scene";
   }
   mission = next;
   render();

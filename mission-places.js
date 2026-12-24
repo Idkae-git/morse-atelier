@@ -1,0 +1,23 @@
+export const CAMPAIGN_PLACES = {
+  watch: ["Sémaphore", 48, 29, "watch"],
+  jetty: ["Jetée", 23, 27, "quay"],
+  warehouse: ["Hangar", 71, 27, "plaque"],
+  quay: ["Quai des marées", 28, 41, "quay"],
+  bridge: ["Pont effondré", 53, 38, "coast"],
+  cove: ["Crique", 20, 54, "cove"],
+  boatyard: ["Chantier naval", 25, 68, "boatyard"],
+  cave: ["Infirmerie des grottes", 29, 81, "cave"],
+  rail: ["Poste ferroviaire", 73, 42, "rail"],
+  platform: ["Gare", 80, 52, "platform"],
+  pump: ["Pompe des rails", 68, 61, "cistern"],
+  ridge: ["Crête", 53, 19, "ridge"],
+  weather: ["Observatoire", 66, 14, "weather"],
+  mast: ["Mât des guetteurs", 78, 19, "ridge"],
+  tunnel: ["Relais souterrain", 49, 57, "tunnel"],
+  archive: ["Archives noyées", 35, 54, "archive"],
+  cistern: ["Citerne", 54, 72, "cistern"],
+  refuge: ["Refuge de Leïla", 60, 53, "cave"],
+  lighthouse: ["Phare", 62, 86, "lantern"],
+  basin: ["Bassin du sud", 78, 80, "quay"],
+  headland: ["Pointe des guetteurs", 81, 69, "ridge"]
+};
