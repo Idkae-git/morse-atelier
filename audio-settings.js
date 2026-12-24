@@ -89,10 +89,8 @@
     const style = document.documentElement.style;
     function render() {
       const accent = palette[select.value];
-      for (const property of ["--accent", "--console-accent"]) {
-        if (accent) style.setProperty(property, accent);
-        else style.removeProperty(property);
-      }
+      if (accent) style.setProperty("--accent", accent);
+      else style.removeProperty("--accent");
     }
     function load() {
       let saved;

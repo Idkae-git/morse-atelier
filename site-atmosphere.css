@@ -148,12 +148,12 @@
 }
 .page-console .range-control label { margin:0; color:var(--muted); font-size:12px; font-weight:700; }
 .page-console .range-control span { color:var(--muted); font:11px ui-monospace,monospace; white-space:nowrap; }
-.page-console output { color:var(--console-accent,#ffc166); }
-.page-console input[type="range"] { grid-column:1/-1; width:100%; min-height:27px; margin:0; accent-color:var(--console-accent,#ffc166); }
+.page-console output { color:var(--accent); }
+.page-console input[type="range"] { grid-column:1/-1; width:100%; min-height:27px; margin:0; accent-color:var(--accent); }
 .page-console .check { display:flex; gap:8px; align-items:center; margin:16px 0 0; color:var(--muted); font-size:11px; font-weight:700; }
-.page-console .check input { accent-color:var(--console-accent,#ffc166); }
+.page-console .check input { accent-color:var(--accent); }
 .page-console .appearance-settings { margin-top:18px; border-top:1px solid var(--line); padding-top:14px; }
-.page-console .appearance-settings summary { color:var(--console-accent,#ffc166); font-size:12px; font-weight:700; cursor:pointer; }
+.page-console .appearance-settings summary { color:var(--accent); font-size:12px; font-weight:700; cursor:pointer; }
 .page-console .appearance-settings label { display:block; margin:12px 0 5px; font-size:12px; }
 .page-console .appearance-settings select { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; color:var(--text); background:#111720; font:inherit; }
 .page-console #mission-sound { margin-top:12px; }
