@@ -196,7 +196,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     }));
     socket.on("mission:join", guarded((payload) => {
       if (joined.has(socket.id)) return;
-      const { id, code, seat, name } = payload ?? {};
+      const { id, code, seat, name, reconnect } = payload ?? {};
       let room;
       if (typeof code === "string") {
         const normalized = code.toUpperCase().replace(/[\s-]/g, "");
@@ -211,7 +211,12 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       }
       const returning = room.players.find((player) => player.seat === seat);
       if (returning) {
-        if (returning.socket) fail("Cette place est ouverte dans une autre fenêtre.");
+        if (returning.socket) {
+          if (reconnect !== true || id !== room.id) fail("Cette place est ouverte dans une autre fenêtre.");
+          const previous = returning.socket;
+          depart(previous);
+          previous.emit("mission:closed", "Votre place a été reprise dans une autre fenêtre.");
+        }
         returning.station.id = station.id;
         connect(room, returning);
         return;

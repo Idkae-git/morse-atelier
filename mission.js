@@ -235,6 +235,10 @@ function setRoom(id) {
   history.replaceState(null, "", url);
 }
 function getSeat() { return missionId && sessionStorage.getItem(`morse-seat-${missionId}`); }
+function resumeMission() {
+  const seat = getSeat();
+  if (socket.connected && seat) socket.emit("mission:join", { id: missionId, seat, reconnect: true });
+}
 
 function renderEntry() {
   const joining = missionId || joinByCode;
@@ -570,7 +574,7 @@ $("#mission-copy-code").addEventListener("click", () => copyInvitation($("#missi
 
 socket.on("connect", () => {
   renderEntry();
-  if (getSeat()) socket.emit("mission:join", { id: missionId, seat: getSeat() });
+  resumeMission();
 });
 window.addEventListener("hashchange", () => {
   const id = invitedMission();
@@ -579,7 +583,7 @@ window.addEventListener("hashchange", () => {
   joinByCode = false;
   showError("");
   renderEntry();
-  if (socket.connected && getSeat()) socket.emit("mission:join", { id: missionId, seat: getSeat() });
+  resumeMission();
 });
 socket.on("disconnect", () => {
   renderEntry();

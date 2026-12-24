@@ -207,14 +207,24 @@ test("a mission can be joined by its short code without taking a reserved seat",
   guest.client.disconnect();
   await paused;
   const full = once(observer.client, "protocol:error");
-  observer.client.emit("mission:join", { code, name: "JETEE" });
+  observer.client.emit("mission:join", { code, name: "JETEE", reconnect: true });
   assert.match((await full).message, /attribuées/);
   const returning = await connect("CAP");
   const resumed = once(returning.client, "mission:joined");
   returning.client.emit("mission:join", { id, seat: admission.seat });
   assert.equal((await resumed).seat, admission.seat);
 
-  const closed = once(returning.client, "mission:closed");
+  const reloaded = await connect("CAP");
+  const duplicate = once(reloaded.client, "protocol:error");
+  reloaded.client.emit("mission:join", { id, seat: admission.seat });
+  assert.match((await duplicate).message, /autre fenêtre/);
+  const replaced = once(returning.client, "mission:closed");
+  const reconnected = once(reloaded.client, "mission:joined");
+  reloaded.client.emit("mission:join", { id, seat: admission.seat, reconnect: true });
+  assert.match(await replaced, /place a été reprise/);
+  assert.equal((await reconnected).seat, admission.seat);
+
+  const closed = once(reloaded.client, "mission:closed");
   host.client.emit("mission:leave");
   await closed;
   const expired = once(observer.client, "protocol:error");
