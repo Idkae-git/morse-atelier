@@ -5,7 +5,7 @@
   --ivory:#f6eedc;
   --muted:#a9bfba;
   --line:#42605f;
-  --amber:#fac986;
+  --amber:var(--console-accent,#fac986);
   --sage:#a1dbbf;
   --mission-display:Georgia,serif;
   --mission-mono:ui-monospace,SFMono-Regular,Consolas,monospace;

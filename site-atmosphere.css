@@ -134,30 +134,39 @@
   }
 }
 
-.page-audio-settings {
-  position:relative; margin:0; padding:0; border:0;
+.shell.atelier-shell { width:min(1186px,calc(100% - 40px)); }
+.atelier-layout { display:grid; grid-template-columns:minmax(0,1fr) 230px; align-items:start; gap:16px; }
+.page-console {
+  min-width:0; width:100%; padding:20px; border:1px solid var(--line); border-radius:16px;
+  background:#151c25ef; color:var(--text); box-shadow:0 18px 50px #0002;
 }
-.page-audio-settings summary {
-  width:max-content; max-width:100%; min-height:40px; padding:10px 13px;
-  border:1px solid var(--line); border-radius:8px; background:#151c25;
-  color:var(--text); font:700 13px/1.45 system-ui,sans-serif; cursor:pointer;
+.page-console .panel-head { margin:0 0 18px; }
+.page-console .overline { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+.page-console h2 { margin:4px 0 0; font-size:18px; }
+.page-console .range-control {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:5px 8px; margin-bottom:12px;
 }
-.trainer > .page-audio-settings { margin:12px 16px; }
-.race-page .page-audio-settings { margin-top:12px; }
-.page-audio-controls {
-  width:min(270px,100%); margin-top:7px; padding:14px;
-  border:1px solid var(--line); border-radius:12px; background:#151c25;
-  color:var(--text); font:13px/1.45 system-ui,sans-serif;
+.page-console .range-control label { margin:0; color:var(--muted); font-size:12px; font-weight:700; }
+.page-console .range-control span { color:var(--muted); font:11px ui-monospace,monospace; white-space:nowrap; }
+.page-console output { color:var(--console-accent,#ffc166); }
+.page-console input[type="range"] { grid-column:1/-1; width:100%; min-height:27px; margin:0; accent-color:var(--console-accent,#ffc166); }
+.page-console .check { display:flex; gap:8px; align-items:center; margin:16px 0 0; color:var(--muted); font-size:11px; font-weight:700; }
+.page-console .check input { accent-color:var(--console-accent,#ffc166); }
+.page-console .appearance-settings { margin-top:18px; border-top:1px solid var(--line); padding-top:14px; }
+.page-console .appearance-settings summary { color:var(--console-accent,#ffc166); font-size:12px; font-weight:700; cursor:pointer; }
+.page-console .appearance-settings label { display:block; margin:12px 0 5px; font-size:12px; }
+.page-console .appearance-settings select { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; color:var(--text); background:#111720; font:inherit; }
+.page-console #mission-sound { margin-top:12px; }
+@media (min-width:1001px) {
+  .race-page .race-layout { grid-template-columns:240px minmax(0,1fr) 230px; }
+  .race-page[data-solo] .race-layout { grid-template-columns:minmax(0,1fr) 230px; max-width:1106px; }
+  .mission-page .mission-layout { grid-template-columns:minmax(0,1.9fr) minmax(275px,1fr) 230px; }
 }
-.page-audio-controls .range-control {
-  display:grid; grid-template-columns:1fr auto; gap:5px 8px; margin-bottom:12px;
+@media (max-width:1000px) {
+  :is(.race-layout,.mission-layout) > .page-console { grid-column:1/-1; max-width:360px; justify-self:end; }
 }
-.page-audio-controls .range-control label { margin:0; color:var(--muted); font:700 12px/1.45 system-ui,sans-serif; }
-.page-audio-controls .range-control span { color:var(--accent); font-family:ui-monospace,monospace; }
-.page-audio-controls input[type="range"] { grid-column:1/-1; width:100%; margin:0; accent-color:var(--accent); }
-.page-audio-controls .check { display:flex; gap:8px; align-items:center; margin:0; }
-.page-audio-controls button { margin-top:8px; }
-.mission-tools .page-audio-settings { position:static; }
-.mission-tools .page-audio-controls {
-  position:absolute; z-index:8; top:100%; right:0; box-shadow:0 10px 24px #0007;
+@media (max-width:720px) {
+  .atelier-layout { grid-template-columns:minmax(0,1fr); }
+  .shell.atelier-shell { width:calc(100% - 24px); }
+  :is(.race-layout,.mission-layout,.atelier-layout) > .page-console { max-width:none; }
 }

@@ -187,7 +187,9 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       if (joined.has(socket.id)) return;
       if (rooms.size >= 256) fail("Toutes les cartes sont occupées. Réessayez dans quelques instants.");
       const assisted = payload?.assisted !== false;
-      const wpm = assisted ? 10 : 12;
+      const preferredWpm = payload?.wpm;
+      const wpm = Number.isInteger(preferredWpm) && preferredWpm >= 5 && preferredWpm <= 30
+        ? preferredWpm : assisted ? 10 : 12;
       const player = newPlayer(payload?.name, wpm);
       const story = payload?.scenario === "island-voices" ? campaign : payload?.scenario === "last-signal" ? lastSignal : null;
       const room = { id: randomUUID(), code: newCode(), players: [player], assisted, wpm, story };

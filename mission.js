@@ -11,6 +11,10 @@ const keyButton = $("#key");
 const entry = $("#mission-entry");
 const name = $("#mission-name");
 const codeInput = $("#mission-code");
+const wpmInput = $("#wpm");
+const assistedInput = $("#mission-assisted");
+const savedWpm = Number(localStorage.getItem("morse-mission-wpm"));
+let preferredWpm = Number.isInteger(savedWpm) && savedWpm >= 5 && savedWpm <= 30 ? savedWpm : null;
 const dock = $("#mission-dock");
 const journal = $("#mission-journal");
 const stageImage = $("#mission-scene");
@@ -203,7 +207,7 @@ function renderPlayback() {
 async function playSignal(source, plan) {
   if (playback === source) { stopPlayback(); return; }
   if (!settings.sound) {
-    $("#page-audio-settings").open = true;
+    $("#page-audio-settings").scrollIntoView({ block: "nearest" });
     showError("Réactivez le son pour écouter le signal.");
     return;
   }
@@ -273,6 +277,14 @@ function renderEntry() {
   $("#mission-code-field").hidden = !joinByCode;
   codeInput.required = joinByCode;
   codeInput.disabled = !joinByCode;
+  renderWpm();
+}
+
+function renderWpm() {
+  const pace = mission?.wpm ?? preferredWpm ?? (assistedInput.checked ? 10 : 12);
+  wpmInput.value = String(pace);
+  wpmInput.disabled = Boolean(missionId || joinByCode || mission);
+  $("#wpm-value").value = String(pace);
 }
 function resetEntry(message) {
   if (missionId) sessionStorage.removeItem(`morse-seat-${missionId}`);
@@ -691,6 +703,7 @@ function renderTuner() {
 }
 
 function render() {
+  renderWpm();
   const active = mission?.phase === "active";
   const radio = mission?.role === "radio";
   const state = mission?.adventure;
@@ -769,7 +782,7 @@ entry.addEventListener("submit", (event) => {
   const callsign = name.value.trim().toUpperCase();
   if (missionId) socket.emit("mission:join", { id: missionId, name: callsign, seat: getSeat() });
   else if (joinByCode) socket.emit("mission:join", { code: codeInput.value, name: callsign });
-  else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked, scenario: "island-voices" });
+  else socket.emit("mission:create", { name: callsign, assisted: assistedInput.checked, wpm: preferredWpm, scenario: "island-voices" });
   showError("");
 });
 $("#mission-join-code").addEventListener("click", () => {
@@ -793,6 +806,12 @@ $("#mission-hint").addEventListener("click", () => socket.emit("mission:hint"));
 $("#mission-clear").addEventListener("click", () => { key.release(); socket.emit("mission:clear"); });
 $("#mission-frequency").addEventListener("input", (event) => { act("tune", Number(event.target.value)); renderTuner(); });
 $("#mission-sound").addEventListener("click", unlockSound);
+assistedInput.addEventListener("change", renderWpm);
+wpmInput.addEventListener("input", () => {
+  preferredWpm = Number(wpmInput.value);
+  localStorage.setItem("morse-mission-wpm", String(preferredWpm));
+  renderWpm();
+});
 $("#sound-enabled").addEventListener("change", () => { if (settings.sound) unlockSound(); });
 audioSettings.subscribe(() => {
   renderSound();
@@ -888,7 +907,7 @@ socket.on("mission:pulse", (pulse) => {
 socket.on("mission:decoded", (message) => { decoded = message; renderSignal(); });
 socket.on("mission:signal:state", (event) => {
   if (!settings.sound || audio?.state !== "running") return;
-  remoteOrigin ??= { timestamp: event.timestamp, time: audio.currentTime + .095 };
+  remoteOrigin ??= { timestamp: event.timestamp, time: audio.currentTime + settings.jitter / 1000 };
   const at = event.forced ? audio.currentTime : Math.max(audio.currentTime, remoteOrigin.time + (event.timestamp - remoteOrigin.timestamp) / 1000);
   if (event.state === 1) {
     stopPlayback();

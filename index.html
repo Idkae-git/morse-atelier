@@ -192,7 +192,7 @@
     }
   </style>
 </head>
-<body class="network-page">
+<body class="network-page atelier-page">
   <header class="site-header">
     <div class="site-header-inner">
       <a class="site-brand" href="index.html"><span class="site-brand-mark" aria-hidden="true">· —</span><span>MORSE / ATELIER</span></a>
@@ -205,40 +205,23 @@
       </nav>
     </div>
   </header>
-  <main class="shell">
+  <main class="shell atelier-shell">
     <section class="intro">
       <p class="status">Entraînement hors ligne</p>
       <h1>Le Morse, un signal à la fois.</h1>
       <p>Écoutez et décodez des signaux, entraînez-vous à envoyer ou explorez librement les caractères Morse.</p>
     </section>
 
+    <div class="atelier-layout">
     <section class="trainer" aria-label="Entraînement au code Morse">
       <div class="tabs" role="tablist" aria-label="Sens de l'exercice">
         <button class="tab" id="tab-listen" type="button" role="tab" aria-selected="true" aria-controls="panel-listen">Écouter → décoder</button>
         <button class="tab" id="tab-send" type="button" role="tab" aria-selected="false" aria-controls="panel-send">Voir → envoyer</button>
         <button class="tab" id="tab-explore" type="button" role="tab" aria-selected="false" aria-controls="panel-explore">Explorer le Morse</button>
       </div>
-      <details class="page-audio-settings" id="page-audio-settings">
-        <summary>Réglages</summary>
-        <div class="page-audio-controls">
-          <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone" data-audio-value="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
-          <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume" data-audio-value="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
-          <label class="check"><input id="sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
-        </div>
-      </details>
       <details class="options-menu">
         <summary>⚙ Options et historique des erreurs</summary>
         <div class="options-content">
-          <div class="option-control">
-            <label for="listen-speed-setting">Vitesse de lecture</label>
-            <input id="listen-speed-setting" type="range" min="5" max="30" step="1" value="12">
-            <span class="option-value"><output id="listen-speed-value">12</output> mots par minute (WPM)</span>
-          </div>
-          <div class="option-control">
-            <label for="send-speed-setting">Vitesse d'envoi</label>
-            <input id="send-speed-setting" type="range" min="5" max="30" step="1" value="12">
-            <span class="option-value"><output id="send-speed-value">12</output> mots par minute (WPM), référence pour le rythme de saisie</span>
-          </div>
           <div class="option-control">
             <label for="send-delay-setting">Vérification automatique en mode envoi</label>
             <input id="send-delay-setting" type="range" min="0.5" max="5" step="0.5" value="2">
@@ -452,7 +435,22 @@
         <p class="key-hint">Maintenez le bouton KEY ou la barre <strong>Espace</strong> : appui court = dit, appui long = dah. Un silence d'environ 3 unités sépare les caractères; 7 unités séparent les mots.</p>
       </section>
     </section>
-    <p class="footer-note">Alphabet Morse international : A–Z, chiffres et ponctuation. Les vitesses de lecture et d'envoi, la tonalité et le répertoire se règlent dans les options.</p>
+        <aside class="panel settings-panel page-console" id="page-audio-settings" aria-label="Réglages de la console">
+          <div class="panel-head"><div><span class="overline">Console</span><h2>Réglages</h2></div></div>
+          <div class="range-control"><label for="send-speed-setting">Vitesse d’émission</label><span><output id="send-speed-value" for="send-speed-setting">12</output> WPM</span><input id="send-speed-setting" type="range" min="5" max="30" step="1" value="12"></div>
+          <div class="range-control"><label for="listen-speed-setting">Vitesse de lecture</label><span><output id="listen-speed-value" for="listen-speed-setting">12</output> WPM</span><input id="listen-speed-setting" type="range" min="5" max="30" step="1" value="12"></div>
+          <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone" data-audio-value="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
+          <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume" data-audio-value="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
+          <div class="range-control"><label for="jitter">Tampon audio</label><span><output id="jitter-value" data-audio-value="jitter" for="jitter">90</output> ms</span><input id="jitter" data-audio-setting="jitter" type="range" min="30" max="250" step="10" value="90"></div>
+          <label class="check"><input id="sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
+          <details class="appearance-settings">
+            <summary>Apparence de la page</summary>
+            <label for="console-accent">Couleur d’accent</label>
+            <select id="console-accent"><option value="default">Par défaut</option><option value="amber">Ambre</option><option value="blue">Bleu radio</option><option value="violet">Violet</option><option value="mono">Monochrome</option></select>
+          </details>
+        </aside>
+    </div>
+    <p class="footer-note">Alphabet Morse international : A–Z, chiffres et ponctuation. Les vitesses et la tonalité se règlent dans la console. Le répertoire se règle dans les options.</p>
     <p class="footer-note">Catalogue français adapté de <a href="https://openlexicon.fr/datasets-info/Lexique383/README-Lexique.html">Lexique 3.83 de Boris New et Christophe Pallier</a> sous licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>.</p>
     <p class="footer-note">Cette page web a &#233;t&#233; r&#233;alis&#233;e avec l'IA gr&#226;ce au vibe coding.</p>
   </main>
@@ -1948,7 +1946,7 @@
         const context = getAudioContext();
         if (context.state === "suspended") await context.resume();
         const unit = 1.2 / listenSpeed;
-        let time = context.currentTime + 0.04;
+        let time = context.currentTime + audioSettings.settings.jitter / 1000;
         for (const letter of text) {
           const code = MORSE[letter];
           for (const mark of code) {

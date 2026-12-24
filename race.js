@@ -45,7 +45,8 @@ const soloRace = createSoloRace({
   onProgress: renderProgress,
   onReview: showReview
 });
-wpmInput.value = localStorage.getItem("morse-live-wpm") || "12";
+wpmInput.value = localStorage.getItem("morse-race-wpm") || localStorage.getItem("morse-live-wpm") || "12";
+localStorage.setItem("morse-race-wpm", wpmInput.value);
 $("#wpm-value").textContent = wpmInput.value;
 
 const gameKey = bindMorseKey(keyButton, {
@@ -187,7 +188,6 @@ function renderRace() {
   }
   $("#race-key-console").hidden = listening;
   $("#race-attempt").hidden = listening;
-  $(".key-settings").hidden = listening;
   $("#race-listening").hidden = !listening || !playing || !inRound;
   $("#race-answer-form").hidden = phase !== "active";
 
@@ -387,7 +387,8 @@ function resetListening() {
 function playListeningSignal(listener) {
   if (!settings.sound || !listener.signal || listener.bus || state.audio?.state !== "running" || currentRace()?.phase !== "active") return;
   const context = state.audio;
-  const start = context.currentTime + 0.035;
+  const bufferMs = settings.jitter;
+  const start = context.currentTime + bufferMs / 1000;
   const { pulses, durationMs, wpm } = listener.signal;
   const bus = context.createGain();
   bus.connect(audioSettings.output(context));
@@ -407,12 +408,12 @@ function playListeningSignal(listener) {
     $("#race-listen-play").textContent = "Réécouter";
     $("#race-listen-status").textContent = "Tapez votre réponse.";
     $("#race-answer-submit").disabled = false;
-  }, durationMs + 70);
+  }, durationMs + bufferMs + 35);
 }
 
 $("#race-listen-play").addEventListener("click", async () => {
   if (!settings.sound) {
-    $("#page-audio-settings").open = true;
+    $("#page-audio-settings").scrollIntoView({ block: "nearest" });
     $("#race-listen-status").textContent = "Réactivez le son pour écouter le signal.";
     return;
   }
@@ -644,7 +645,7 @@ $("#race-reset").addEventListener("click", resetRaceAttempt);
 $("#race-dock-reset").addEventListener("click", resetRaceAttempt);
 wpmInput.addEventListener("input", () => {
   $("#wpm-value").textContent = wpmInput.value;
-  localStorage.setItem("morse-live-wpm", wpmInput.value);
+  localStorage.setItem("morse-race-wpm", wpmInput.value);
   if (!state.soloMode) sendWpm();
 });
 audioSettings.subscribe(() => {

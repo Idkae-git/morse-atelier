@@ -6,12 +6,17 @@
   const outputs = new WeakMap();
   const page = document.querySelector(".site-nav")?.dataset.current;
   const pageKey = `morse-audio-page-${page}`;
+  if (page !== "station") {
+    defaults.jitter = 90;
+    settings.jitter = 90;
+  }
 
   function normalize(name, value) {
     if (name === "sound") return value !== false && value !== "false";
     if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return defaults[name];
     const numeric = Number(value);
     if (name === "tone") return Math.min(1000, Math.max(300, Math.round(numeric / 10) * 10));
+    if (name === "jitter") return Math.min(250, Math.max(30, Math.round(numeric / 10) * 10));
     return Math.min(100, Math.max(0, Math.round(numeric)));
   }
 
@@ -34,15 +39,15 @@
         }
         localStorage.setItem(pageKey, JSON.stringify(saved));
       }
-      for (const name of Object.keys(keys)) next[name] = normalize(name, saved[name]);
+      for (const name of Object.keys(defaults)) next[name] = normalize(name, saved[name]);
     } catch { return; }
-    if (Object.keys(keys).every((name) => next[name] === settings[name])) return;
+    if (Object.keys(defaults).every((name) => next[name] === settings[name])) return;
     Object.assign(settings, next);
     notify();
   }
 
   function set(name, value) {
-    if (!Object.hasOwn(keys, name)) return;
+    if (!Object.hasOwn(defaults, name)) return;
     const next = normalize(name, value);
     if (settings[name] === next) return;
     settings[name] = next;
@@ -74,6 +79,33 @@
       if (name === "sound") input.addEventListener("change", () => set(name, input.checked));
       else input.addEventListener("input", () => set(name, input.value));
     }
+  }
+
+  function bindAppearance() {
+    const select = document.querySelector("#console-accent");
+    if (!select) return;
+    const palette = { amber: "#ffc166", blue: "#7dd3fc", violet: "#c4b5fd", mono: "#e5e7eb" };
+    const key = `morse-console-accent-${page}`;
+    const style = document.documentElement.style;
+    function render() {
+      const accent = palette[select.value];
+      for (const property of ["--accent", "--console-accent"]) {
+        if (accent) style.setProperty(property, accent);
+        else style.removeProperty(property);
+      }
+    }
+    function load() {
+      let saved;
+      try { saved = localStorage.getItem(key); } catch { /* Use the default color. */ }
+      select.value = Object.hasOwn(palette, saved) ? saved : "default";
+      render();
+    }
+    select.addEventListener("change", () => {
+      render();
+      try { localStorage.setItem(key, select.value); } catch { /* Keep the display choice for this page. */ }
+    });
+    window.addEventListener("pageshow", () => requestAnimationFrame(load));
+    load();
   }
 
   function output(context) {
@@ -121,4 +153,5 @@
   window.addEventListener("pageshow", refresh);
   window.morseAudio = { settings, set, subscribe, output, startTone, stopTone };
   bindControls();
+  bindAppearance();
 })();

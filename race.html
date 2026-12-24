@@ -201,17 +201,6 @@
           </div>
           <button class="key" id="key" type="button" aria-keyshortcuts="Space" disabled><span>KEY</span><small>Maintenez Espace ou appuyez ici</small></button>
         </div>
-        <div class="key-settings">
-          <div class="range-control"><label for="wpm">Vitesse d’émission</label><span><output id="wpm-value" for="wpm">12</output> WPM</span><input id="wpm" type="range" min="5" max="40" value="12"></div>
-        </div>
-        <details class="page-audio-settings" id="page-audio-settings">
-          <summary>Réglages</summary>
-          <div class="page-audio-controls">
-            <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone" data-audio-value="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
-            <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume" data-audio-value="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
-            <label class="check"><input id="sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
-          </div>
-        </details>
         <details id="mobile-key-settings">
           <summary>KEY sur mobile</summary>
           <label for="key-hand">Placement</label>
@@ -219,6 +208,19 @@
           <label class="check"><input type="checkbox" id="key-vibration"> Vibration tactile (si disponible)</label>
         </details>
       </section>
+        <aside class="panel settings-panel page-console" id="page-audio-settings" aria-label="Réglages de la console">
+          <div class="panel-head"><div><span class="overline">Console</span><h2>Réglages</h2></div></div>
+          <div class="range-control"><label for="wpm">Vitesse d’émission</label><span><output id="wpm-value" for="wpm">12</output> WPM</span><input id="wpm" type="range" min="5" max="40" value="12"></div>
+          <div class="range-control"><label for="tone">Tonalité</label><span><output id="tone-value" for="tone" data-audio-value="tone">600</output> Hz</span><input id="tone" type="range" min="300" max="1000" step="10" value="600" data-audio-setting="tone"></div>
+          <div class="range-control"><label for="volume">Volume</label><span><output id="volume-value" for="volume" data-audio-value="volume">35</output> %</span><input id="volume" type="range" min="0" max="100" value="35" data-audio-setting="volume"></div>
+          <div class="range-control"><label for="jitter">Tampon audio</label><span><output id="jitter-value" data-audio-value="jitter" for="jitter">90</output> ms</span><input id="jitter" data-audio-setting="jitter" type="range" min="30" max="250" step="10" value="90"></div>
+          <label class="check"><input id="sound-enabled" type="checkbox" checked data-audio-setting="sound"> Son activé</label>
+          <details class="appearance-settings">
+            <summary>Apparence de la page</summary>
+            <label for="console-accent">Couleur d’accent</label>
+            <select id="console-accent"><option value="default">Par défaut</option><option value="amber">Ambre</option><option value="blue">Bleu radio</option><option value="violet">Violet</option><option value="mono">Monochrome</option></select>
+          </details>
+        </aside>
     </div>
   </main>
   <script src="/socket.io/socket.io.js"></script>
