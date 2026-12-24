@@ -83,7 +83,13 @@
           <label for="mission-name">Votre indicatif</label>
           <input id="mission-name" maxlength="16" minlength="2" autocomplete="nickname" placeholder="Ex. VIGIE" required>
           <label class="mission-check" id="mission-assist-choice"><input type="checkbox" id="mission-assisted" checked><span><strong>Mode guidé</strong><small>Signaux transcrits et Morse à 10 WPM</small></span></label>
+          <div class="mission-code-field" id="mission-code-field" hidden>
+            <label for="mission-code">Code de l’expédition</label>
+            <input id="mission-code" type="text" maxlength="12" placeholder="ABC-DEF" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="mission-code-error" disabled>
+            <p id="mission-code-error" class="alert" role="alert" hidden></p>
+          </div>
           <button type="submit" class="mission-action" id="mission-enter" disabled>Ouvrir une expédition</button>
+          <button type="button" class="mission-pill" id="mission-join-code">Rejoindre avec un code</button>
           <button type="button" class="mission-pill" id="mission-new" hidden>Ouvrir ma propre expédition</button>
         </form>
 
@@ -98,8 +104,11 @@
           </div>
           <div id="mission-lobby" class="mission-station" hidden>
             <h2>Un deuxième poste doit répondre</h2>
-            <p>Partagez le lien pour ouvrir la fréquence avec votre partenaire.</p>
-            <button type="button" class="mission-action" id="mission-invite">Copier le lien d’invitation</button>
+            <p>Votre partenaire peut ouvrir Mission et choisir « Rejoindre avec un code ».</p>
+            <label for="mission-invite-code">Code de l’expédition</label>
+            <input id="mission-invite-code" readonly>
+            <button type="button" class="mission-action" id="mission-copy-code">Copier le code</button>
+            <button type="button" class="mission-pill" id="mission-invite">Copier le lien d’invitation</button>
             <input id="mission-link" readonly aria-label="Lien de l’expédition" hidden>
             <p id="mission-share-status" role="status"></p>
           </div>

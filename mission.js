@@ -9,6 +9,7 @@ const sendKey = createKeySender(socket, "mission:key");
 const keyButton = $("#key");
 const entry = $("#mission-entry");
 const name = $("#mission-name");
+const codeInput = $("#mission-code");
 const dock = $("#mission-dock");
 const journal = $("#mission-journal");
 const stageImage = $("#mission-scene");
@@ -43,8 +44,10 @@ const scenes = {
   rescued: ["rescue", "Au large · Liaison rétablie", "Le bateau a vu la lumière.", "Un faisceau balaie la baie. Le bateau répond et met le cap sur les eaux abritées."]
 };
 
-let missionId = new URLSearchParams(location.hash.slice(1)).get("mission");
+const invitedMission = () => new URLSearchParams(location.hash.slice(1)).get("mission");
+let missionId = invitedMission();
 let mission = null;
+let joinByCode = false;
 let view = "scene";
 let selection = "";
 let clockTimer;
@@ -218,8 +221,12 @@ const key = bindMorseKey(keyButton, {
 });
 
 function showError(message) {
-  $("#mission-error").textContent = message;
-  $("#mission-error").hidden = !message;
+  const insideEntry = joinByCode && !mission;
+  for (const [selector, visible] of [["#mission-error", !insideEntry], ["#mission-code-error", insideEntry]]) {
+    const alert = $(selector);
+    alert.textContent = visible ? message : "";
+    alert.hidden = !(visible && message);
+  }
 }
 function setRoom(id) {
   missionId = id;
@@ -230,15 +237,22 @@ function setRoom(id) {
 function getSeat() { return missionId && sessionStorage.getItem(`morse-seat-${missionId}`); }
 
 function renderEntry() {
-  $("#mission-enter").textContent = missionId ? "Rejoindre l’expédition" : "Ouvrir une expédition";
+  const joining = missionId || joinByCode;
+  $("#mission-enter").textContent = joining ? "Rejoindre l’expédition" : "Ouvrir une expédition";
   $("#mission-enter").disabled = !socket.connected;
-  $("#mission-assist-choice").hidden = Boolean(missionId);
-  $("#mission-new").hidden = !missionId;
+  $("#mission-assist-choice").hidden = Boolean(joining);
+  $("#mission-join-code").hidden = joinByCode;
+  $("#mission-new").hidden = !joining;
+  $("#mission-code-field").hidden = !joinByCode;
+  codeInput.required = joinByCode;
+  codeInput.disabled = !joinByCode;
 }
 function resetEntry(message) {
   if (missionId) sessionStorage.removeItem(`morse-seat-${missionId}`);
   setRoom(null);
   mission = null;
+  joinByCode = false;
+  codeInput.value = "";
   selection = "";
   view = "scene";
   journal.close();
@@ -509,8 +523,15 @@ entry.addEventListener("submit", (event) => {
   if (settings.sound) unlockSound();
   const callsign = name.value.trim().toUpperCase();
   if (missionId) socket.emit("mission:join", { id: missionId, name: callsign, seat: getSeat() });
+  else if (joinByCode) socket.emit("mission:join", { code: codeInput.value, name: callsign });
   else socket.emit("mission:create", { name: callsign, assisted: $("#mission-assisted").checked, scenario: "last-signal" });
   showError("");
+});
+$("#mission-join-code").addEventListener("click", () => {
+  resetEntry("");
+  joinByCode = true;
+  renderEntry();
+  codeInput.focus();
 });
 $("#mission-new").addEventListener("click", () => resetEntry(""));
 $("#mission-leave").addEventListener("click", () => { socket.emit("mission:leave"); resetEntry(""); });
@@ -533,20 +554,32 @@ audioSettings.subscribe(() => {
 });
 $("#mission-beacon-play").addEventListener("click", () => playSignal("beacon", beaconPlan(mission.adventure.beacon, mission.wpm)));
 $("#mission-replay").addEventListener("click", () => playSignal("radio", pulsePlan(pulses)));
-$("#mission-invite").addEventListener("click", async () => {
+async function copyInvitation(input, success, fallback) {
   try {
-    await navigator.clipboard.writeText(location.href);
-    $("#mission-share-status").textContent = "Lien copié.";
+    await navigator.clipboard.writeText(input.value);
+    $("#mission-share-status").textContent = success;
   } catch {
-    $("#mission-link").hidden = false;
-    $("#mission-link").select();
-    $("#mission-share-status").textContent = "Copiez le lien sélectionné.";
+    input.hidden = false;
+    input.focus();
+    input.select();
+    $("#mission-share-status").textContent = fallback;
   }
-});
+}
+$("#mission-invite").addEventListener("click", () => copyInvitation($("#mission-link"), "Lien copié.", "Copiez le lien sélectionné."));
+$("#mission-copy-code").addEventListener("click", () => copyInvitation($("#mission-invite-code"), "Code copié.", "Copiez le code sélectionné."));
 
 socket.on("connect", () => {
   renderEntry();
   if (getSeat()) socket.emit("mission:join", { id: missionId, seat: getSeat() });
+});
+window.addEventListener("hashchange", () => {
+  const id = invitedMission();
+  if (mission || id === missionId) return;
+  missionId = id;
+  joinByCode = false;
+  showError("");
+  renderEntry();
+  if (socket.connected && getSeat()) socket.emit("mission:join", { id: missionId, seat: getSeat() });
 });
 socket.on("disconnect", () => {
   renderEntry();
@@ -556,10 +589,12 @@ socket.on("disconnect", () => {
     render();
   }
 });
-socket.on("mission:joined", ({ id, seat }) => {
+socket.on("mission:joined", ({ id, seat, code }) => {
   setRoom(id);
+  joinByCode = false;
   localStorage.setItem("morse-live-callsign", name.value.trim().toUpperCase());
   sessionStorage.setItem(`morse-seat-${id}`, seat);
+  $("#mission-invite-code").value = `${code.slice(0, 3)}-${code.slice(3)}`;
   $("#mission-link").value = location.href;
   $("#mission-share-status").textContent = "";
   $("#mission-link").hidden = true;

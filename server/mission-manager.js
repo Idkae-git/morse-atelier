@@ -8,11 +8,28 @@ import { newExpedition, expeditionOperator, expeditionView, expeditionMessage, e
 const MAP_ROWS = ["A", "B", "C", "D", "E", "F"];
 const ROOM_TTL = 30 * 60 * 1000;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const CODE_LENGTH = 6;
 const fail = (message) => { throw new ProtocolError("MISSION", message); };
 
 export function createMissions(config, pickRoute = (routes) => routes[randomInt(routes.length)], pickExpeditionCase) {
   const rooms = new Map();
+  const roomsByCode = new Map();
   const joined = new Map();
+
+  function newCode() {
+    let code;
+    do {
+      code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+    } while (roomsByCode.has(code));
+    return code;
+  }
+
+  function removeRoom(room) {
+    clearTimeout(room.expiry);
+    rooms.delete(room.id);
+    roomsByCode.delete(room.code);
+  }
 
   function phase(room) {
     if (room.finished) return "finished";
@@ -84,7 +101,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     if (room.players.length < 2 || room.players.some(({ socket }) => !socket)) {
       room.expiry = setTimeout(() => {
         endSignal(room, "mission_timeout");
-        rooms.delete(room.id);
+        removeRoom(room);
         for (const player of room.players) {
           if (!player.socket) continue;
           player.socket.emit("mission:closed", "La mission a expiré. Vous pouvez en créer une autre.");
@@ -104,9 +121,8 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
     stopClock(room);
     player.socket = null;
     if (abandon) {
-      rooms.delete(room.id);
+      removeRoom(room);
       endSignal(room, "mission_abandoned");
-      clearTimeout(room.expiry);
       for (const other of room.players) {
         if (!other.socket) continue;
         joined.delete(other.socket.id);
@@ -155,7 +171,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       joined.set(socket.id, { room, player });
       beginClock(room);
       cleanup(room);
-      socket.emit("mission:joined", { id: room.id, seat: player.seat });
+      socket.emit("mission:joined", { id: room.id, seat: player.seat, code: room.code });
       broadcast(room);
       if (room.radioReady) {
         socket.emit("mission:recording", room.pulses);
@@ -172,17 +188,28 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
       const assisted = payload?.assisted !== false;
       const wpm = assisted ? 10 : 12;
       const player = newPlayer(payload?.name, wpm);
-      const room = { id: randomUUID(), players: [player], assisted, wpm, scenario: payload?.scenario };
+      const room = { id: randomUUID(), code: newCode(), players: [player], assisted, wpm, scenario: payload?.scenario };
       newRun(room);
       rooms.set(room.id, room);
+      roomsByCode.set(room.code, room);
       connect(room, player);
     }));
     socket.on("mission:join", guarded((payload) => {
-      const id = payload?.id;
       if (joined.has(socket.id)) return;
-      const room = typeof id === "string" && UUID.test(id) ? rooms.get(id) : null;
-      if (!room) fail("Ce lien ne correspond plus à une mission ouverte.");
-      const returning = room.players.find((player) => player.seat === payload.seat);
+      const { id, code, seat, name } = payload ?? {};
+      let room;
+      if (typeof code === "string") {
+        const normalized = code.toUpperCase().replace(/[\s-]/g, "");
+        if (normalized.length !== CODE_LENGTH || [...normalized].some((character) => !CODE_ALPHABET.includes(character))) {
+          fail("Saisissez les six caractères du code de l’expédition.");
+        }
+        room = roomsByCode.get(normalized);
+        if (!room) fail("Aucune expédition ouverte avec ce code. Vérifiez-le auprès de votre partenaire.");
+      } else {
+        room = typeof id === "string" && UUID.test(id) ? rooms.get(id) : null;
+        if (!room) fail("Ce lien ne correspond plus à une mission ouverte.");
+      }
+      const returning = room.players.find((player) => player.seat === seat);
       if (returning) {
         if (returning.socket) fail("Cette place est ouverte dans une autre fenêtre.");
         returning.station.id = station.id;
@@ -190,7 +217,7 @@ export function createMissions(config, pickRoute = (routes) => routes[randomInt(
         return;
       }
       if (room.players.length >= 2) fail("Les deux places de cette mission sont déjà attribuées.");
-      const player = newPlayer(payload.name, room.wpm);
+      const player = newPlayer(name, room.wpm);
       room.players.push(player);
       connect(room, player);
     }));

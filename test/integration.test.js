@@ -177,6 +177,51 @@ test("the mission validates progressive messages and checkpoints, swaps roles an
   }
 });
 
+test("a mission can be joined by its short code without taking a reserved seat", async (t) => {
+  const { connect } = await setup(t);
+  const host = await connect("VIGIE");
+  const guest = await connect("CAP");
+  const observer = await connect("JETEE");
+  const created = once(host.client, "mission:joined");
+  host.client.emit("mission:create", { scenario: "last-signal", name: "VIGIE" });
+  const { id, code, seat: hostSeat } = await created;
+  assert.match(code, /^[2-9A-HJ-NP-Z]{6}$/);
+
+  const invalid = once(guest.client, "protocol:error");
+  guest.client.emit("mission:join", { code: "abc", name: "CAP" });
+  assert.match((await invalid).message, /six caractères/);
+  const missing = once(guest.client, "protocol:error");
+  const wrongCode = (code[0] === "A" ? "B" : "A") + code.slice(1);
+  guest.client.emit("mission:join", { code: wrongCode, name: "CAP" });
+  assert.match((await missing).message, /Aucune expédition/);
+
+  const joined = once(guest.client, "mission:joined");
+  const active = waitFor(host.client, "mission:state", (state) => state.phase === "active");
+  guest.client.emit("mission:join", { code: ` ${code.slice(0, 3).toLowerCase()} - ${code.slice(3).toLowerCase()} `, name: "CAP" });
+  const admission = await joined;
+  assert.equal(admission.id, id);
+  assert.notEqual(admission.seat, hostSeat);
+  assert.deepEqual((await active).players.map(({ name }) => name), ["VIGIE", "CAP"]);
+
+  const paused = waitFor(host.client, "mission:state", (state) => state.phase === "paused");
+  guest.client.disconnect();
+  await paused;
+  const full = once(observer.client, "protocol:error");
+  observer.client.emit("mission:join", { code, name: "JETEE" });
+  assert.match((await full).message, /attribuées/);
+  const returning = await connect("CAP");
+  const resumed = once(returning.client, "mission:joined");
+  returning.client.emit("mission:join", { id, seat: admission.seat });
+  assert.equal((await resumed).seat, admission.seat);
+
+  const closed = once(returning.client, "mission:closed");
+  host.client.emit("mission:leave");
+  await closed;
+  const expired = once(observer.client, "protocol:error");
+  observer.client.emit("mission:join", { code, name: "JETEE" });
+  assert.match((await expired).message, /Aucune expédition/);
+});
+
 for (const route of ["cove", "rail"]) {
   test(`the Last Signal stays in sync at both posts along the ${route} route`, async (t) => {
     const assisted = route === "cove";
